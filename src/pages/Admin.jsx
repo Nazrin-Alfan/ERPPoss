@@ -8,9 +8,12 @@ import {
   TableCell,
   TableEmpty,
 } from '../components/ui/Table'
+import { EmptyState } from '../components/ui/UIStates'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../supabaseClient'
 import { api } from '../services/apiAdapter'
+import { ROLES, hasPermission } from '../constants/roles'
 import { useAuth } from '../context/AuthContext'
 import { isMerchandiseCategory } from '../constants/transactionConstants'
 import { 
@@ -38,7 +41,8 @@ import {
   Wallet,
   Tag,
   Printer,
-  Sparkles,
+  Car,
+  Coffee,
   ShieldCheck,
   ShoppingBag,
   Lock,
@@ -58,6 +62,7 @@ import MerchandiseManager from '../components/admin/MerchandiseManager'
 import LicenseManager from '../components/admin/LicenseManager'
 import MenuHppCalculator from '../components/admin/MenuHppCalculator'
 import BankEmailBindingModal from '../components/admin/BankEmailBindingModal'
+import RoleAccessManager from '../components/admin/RoleAccessManager'
 import ImageUploadPaste from '../components/common/ImageUploadPaste'
 import CustomCategoryPicker from '../components/common/CustomCategoryPicker'
 import CustomSelect from '../components/common/CustomSelect'
@@ -70,15 +75,31 @@ const Admin = () => {
   const [searchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
   const { registerKasir, manageStaff, activeTenant, profile } = useAuth()
+  const currentRole = profile?.role || ROLES.KASIR
+  const roleOverrides = activeTenant?.role_overrides || null
+  const canManageStoreSettings = hasPermission(currentRole, 'CAN_MANAGE_STORE_SETTINGS', roleOverrides)
+  const canManageCatalog = hasPermission(currentRole, 'CAN_MANAGE_CATALOG', roleOverrides)
   const features = getTenantFeatures(activeTenant?.business_type)
   const defaultTab = tabParam || (features.isCarwashOnly ? 'carwash-packages' : 'menu')
   const [activeTab, setActiveTab] = useState(defaultTab)
 
+  const OWNER_ONLY_TABS = ['cashier-pay', 'calibration', 'manual-eod', 'receipt-settings', 'role-access', 'license']
+
   useEffect(() => {
     if (tabParam) {
-      setActiveTab(tabParam)
+      if (OWNER_ONLY_TABS.includes(tabParam) && !canManageStoreSettings) {
+        setActiveTab(features.isCarwashOnly ? 'carwash-packages' : 'menu')
+      } else {
+        setActiveTab(tabParam)
+      }
     }
-  }, [tabParam])
+  }, [tabParam, canManageStoreSettings, features.isCarwashOnly])
+
+  useEffect(() => {
+    if (!canManageStoreSettings && OWNER_ONLY_TABS.includes(activeTab)) {
+      setActiveTab(features.isCarwashOnly ? 'carwash-packages' : 'menu')
+    }
+  }, [canManageStoreSettings, activeTab, features.isCarwashOnly])
 
   useEffect(() => {
     if (!tabParam && features.isCarwashOnly && activeTab === 'menu') {
@@ -93,6 +114,7 @@ const Admin = () => {
 
   // Custom Alert / Confirm Modal State
   const [customAlert, setCustomAlert] = useState(null)
+  const [confirmState, setConfirmState] = useState(null)
 
   const showAlert = (message, title = 'Informasi') => {
     return new Promise((resolve) => {
@@ -615,56 +637,62 @@ const Admin = () => {
     }
   }
 
-  const handleDeleteCarwashPackage = async (pkgId) => {
+  const handleDeleteCarwashPackage = (pkgId) => {
     const pkg = carwashPackages.find(p => p.id === pkgId)
-    if (!window.confirm(`Yakin ingin menghapus paket cuci "${pkg?.nama_paket || 'ini'}"?`)) return
-    try {
-      setLoading(true)
-      if (isPostgresUuid(pkgId)) {
-        await supabase.from('resep').delete().eq('carwash_package_id', pkgId)
-        if (pkg?.nama_paket) {
-          await supabase.from('resep').delete().is('carwash_package_id', null).eq('nama_menu', pkg.nama_paket)
-        }
-        const { error } = await supabase.from('carwash_packages').delete().eq('id', pkgId)
-        if (error) throw error
-      } else {
-        // Jika data masih berupa template memory (belum ada di DB),
-        // persist paket lainnya ke DB sehingga paket ini tidak muncul lagi
-        const packagesToSeed = carwashPackages
-          .filter(p => p.id !== pkgId)
-          .map((p, idx) => {
-            const basePrice = typeof p.tarif === 'number' ? p.tarif : (p.tarif?.Small?.Regular || 50000)
-            return {
-              name: p.nama_paket,
-              nama_paket: p.nama_paket,
-              description: p.keterangan || '',
-              keterangan: p.keterangan || '',
-              price: basePrice,
-              tarif: basePrice,
-              tarif_matrix: typeof p.tarif === 'object' ? p.tarif : null,
-              komisi_skema: p.komisi_skema || 'TIERED',
-              komisi_value: parseFloat(p.komisi_value) || 0,
-              is_active: p.is_active !== false,
-              sort_order: idx + 1
+    setConfirmState({
+      title: 'Hapus Paket Cuci?',
+      description: `Yakin ingin menghapus paket cuci "${pkg?.nama_paket || 'ini'}"?`,
+      confirmLabel: 'Hapus Paket',
+      variant: 'destructive',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          setLoading(true)
+          if (isPostgresUuid(pkgId)) {
+            await supabase.from('resep').delete().eq('carwash_package_id', pkgId)
+            if (pkg?.nama_paket) {
+              await supabase.from('resep').delete().is('carwash_package_id', null).eq('nama_menu', pkg.nama_paket)
             }
-          })
-        if (packagesToSeed.length > 0) {
-          const { error: seedErr } = await supabase.from('carwash_packages').insert(packagesToSeed)
-          if (seedErr) throw seedErr
-        }
-        if (pkg?.nama_paket) {
-          await supabase.from('resep').delete().eq('nama_menu', pkg.nama_paket)
+            const { error } = await supabase.from('carwash_packages').delete().eq('id', pkgId)
+            if (error) throw error
+          } else {
+            const packagesToSeed = carwashPackages
+              .filter(p => p.id !== pkgId)
+              .map((p, idx) => {
+                const basePrice = typeof p.tarif === 'number' ? p.tarif : (p.tarif?.Small?.Regular || 50000)
+                return {
+                  name: p.nama_paket,
+                  nama_paket: p.nama_paket,
+                  description: p.keterangan || '',
+                  keterangan: p.keterangan || '',
+                  price: basePrice,
+                  tarif: basePrice,
+                  tarif_matrix: typeof p.tarif === 'object' ? p.tarif : null,
+                  komisi_skema: p.komisi_skema || 'TIERED',
+                  komisi_value: parseFloat(p.komisi_value) || 0,
+                  is_active: p.is_active !== false,
+                  sort_order: idx + 1
+                }
+              })
+            if (packagesToSeed.length > 0) {
+              const { error: seedErr } = await supabase.from('carwash_packages').insert(packagesToSeed)
+              if (seedErr) throw seedErr
+            }
+            if (pkg?.nama_paket) {
+              await supabase.from('resep').delete().eq('nama_menu', pkg.nama_paket)
+            }
+          }
+
+          setSuccess('Paket cuci berhasil dihapus.')
+          await loadAdminData()
+        } catch (err) {
+          console.error('Delete carwash package error:', err)
+          setError(err.message || 'Gagal menghapus paket cuci.')
+        } finally {
+          setLoading(false)
         }
       }
-
-      setSuccess('Paket cuci berhasil dihapus.')
-      await loadAdminData()
-    } catch (err) {
-      console.error('Delete carwash package error:', err)
-      setError(err.message || 'Gagal menghapus paket cuci.')
-    } finally {
-      setLoading(false)
-    }
+    })
   }
 
   const handleToggleCarwashPackageActive = async (pkgId, currentStatus) => {
@@ -780,22 +808,30 @@ const Admin = () => {
     }
   }
 
-  const handleDeleteMerchandise = async (itemId) => {
+  const handleDeleteMerchandise = (itemId) => {
     const item = (stokBahan || []).find((s) => s.id === itemId || s.id_barang === itemId || s.id_bahan_baku === itemId)
-    if (!window.confirm(`Yakin ingin menghapus produk merchandise "${item?.nama_barang || item?.nama_produk || 'ini'}"?`)) return
-    try {
-      setLoading(true)
-      const filterCol = isPostgresUuid(itemId) ? 'id' : 'id_barang'
-      const { error } = await supabase.from('stok_barang').delete().eq(filterCol, itemId)
-      if (error) throw error
-      setSuccess('Produk merchandise berhasil dihapus.')
-      await loadAdminData()
-    } catch (err) {
-      console.error('Delete merchandise error:', err)
-      setError(err.message || 'Gagal menghapus produk merchandise.')
-    } finally {
-      setLoading(false)
-    }
+    setConfirmState({
+      title: 'Hapus Produk Merchandise?',
+      description: `Yakin ingin menghapus produk merchandise "${item?.nama_barang || item?.nama_produk || 'ini'}"?`,
+      confirmLabel: 'Hapus Produk',
+      variant: 'destructive',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          setLoading(true)
+          const filterCol = isPostgresUuid(itemId) ? 'id' : 'id_barang'
+          const { error } = await supabase.from('stok_barang').delete().eq(filterCol, itemId)
+          if (error) throw error
+          setSuccess('Produk merchandise berhasil dihapus.')
+          await loadAdminData()
+        } catch (err) {
+          console.error('Delete merchandise error:', err)
+          setError(err.message || 'Gagal menghapus produk merchandise.')
+        } finally {
+          setLoading(false)
+        }
+      }
+    })
   }
 
   const handleToggleMerchandiseActive = async (itemId, currentActive) => {
@@ -1456,53 +1492,74 @@ const Admin = () => {
     }
   }
 
-  const handleDeleteAccount = async (account) => {
+  const deactivateLiquidityAccount = async (account, targetTenantId, msg) => {
+    try {
+      let q = supabase.from('pos_balances').update({ is_active: false })
+      q = account.id ? q.eq('id', account.id) : q.eq('pos', account.pos)
+      if (targetTenantId) q = q.eq('tenant_id', targetTenantId)
+      const { error: deactErr } = await q
+      if (deactErr) throw deactErr
+      setSuccess(msg)
+      await loadAdminData()
+    } catch (err) {
+      setError(err.message || 'Gagal menonaktifkan akun.')
+    }
+  }
+
+  const handleDeleteAccount = (account) => {
     if (account.pos === 'SALDO CASH') {
       return setError('Akun SALDO CASH adalah kas fisik utama kasir dan tidak boleh dihapus.')
     }
     const targetTenantId = activeTenant?.id || profile?.tenant_id
     const hasHistory = Number(account.tx_count || 0) > 0
     if (hasHistory) {
-      if (!window.confirm(`Akun "${account.label || account.pos}" sudah memiliki ${account.tx_count} transaksi cashflow sehingga tidak dapat dihapus permanen. Nonaktifkan akun ini?`)) return
-      try {
-        let q = supabase.from('pos_balances').update({ is_active: false })
-        q = account.id ? q.eq('id', account.id) : q.eq('pos', account.pos)
-        if (targetTenantId) q = q.eq('tenant_id', targetTenantId)
-        const { error: deactErr } = await q
-        if (deactErr) throw deactErr
-        setSuccess(`Akun "${account.label || account.pos}" dinonaktifkan agar histori transaksi tetap utuh.`)
-        await loadAdminData()
-      } catch (err) {
-        setError(err.message || 'Gagal menonaktifkan akun.')
-      }
+      setConfirmState({
+        title: 'Nonaktifkan Akun Likuiditas?',
+        description: `Akun "${account.label || account.pos}" sudah memiliki ${account.tx_count} transaksi cashflow sehingga tidak dapat dihapus permanen. Nonaktifkan akun ini?`,
+        confirmLabel: 'Nonaktifkan Akun',
+        variant: 'primary',
+        onConfirm: async () => {
+          setConfirmState(null)
+          await deactivateLiquidityAccount(account, targetTenantId, `Akun "${account.label || account.pos}" dinonaktifkan agar histori transaksi tetap utuh.`)
+        }
+      })
       return
     }
-    if (!window.confirm(`Yakin ingin menghapus akun likuiditas "${account.label || account.pos}"?`)) return
-    try {
-      let query = supabase.from('pos_balances').delete()
-      query = account.id ? query.eq('id', account.id) : query.eq('pos', account.pos)
-      if (targetTenantId) query = query.eq('tenant_id', targetTenantId)
-      const { error: delErr } = await query
-      if (delErr) {
-        if (String(delErr.code || '') === '23503' || /23503|foreign key|digunakan/i.test(String(delErr.message || ''))) {
-          if (window.confirm(`Akun "${account.label || account.pos}" masih direferensikan histori transaksi. Nonaktifkan akun ini saja?`)) {
-            let q = supabase.from('pos_balances').update({ is_active: false })
-            q = account.id ? q.eq('id', account.id) : q.eq('pos', account.pos)
-            if (targetTenantId) q = q.eq('tenant_id', targetTenantId)
-            const { error: deactErr } = await q
-            if (deactErr) throw deactErr
-            setSuccess(`Akun "${account.label || account.pos}" dinonaktifkan agar histori tetap utuh.`)
-            await loadAdminData()
-            return
+    setConfirmState({
+      title: 'Hapus Akun Likuiditas?',
+      description: `Yakin ingin menghapus akun likuiditas "${account.label || account.pos}"?`,
+      confirmLabel: 'Hapus Akun',
+      variant: 'destructive',
+      onConfirm: async () => {
+        setConfirmState(null)
+        try {
+          let query = supabase.from('pos_balances').delete()
+          query = account.id ? query.eq('id', account.id) : query.eq('pos', account.pos)
+          if (targetTenantId) query = query.eq('tenant_id', targetTenantId)
+          const { error: delErr } = await query
+          if (delErr) {
+            if (String(delErr.code || '') === '23503' || /23503|foreign key|digunakan/i.test(String(delErr.message || ''))) {
+              setConfirmState({
+                title: 'Nonaktifkan Akun Ini Saja?',
+                description: `Akun "${account.label || account.pos}" masih direferensikan histori transaksi. Nonaktifkan akun ini saja?`,
+                confirmLabel: 'Nonaktifkan Akun',
+                variant: 'primary',
+                onConfirm: async () => {
+                  setConfirmState(null)
+                  await deactivateLiquidityAccount(account, targetTenantId, `Akun "${account.label || account.pos}" dinonaktifkan agar histori tetap utuh.`)
+                }
+              })
+              return
+            }
+            throw delErr
           }
+          setSuccess(`Akun "${account.label || account.pos}" berhasil dihapus.`)
+          await loadAdminData()
+        } catch (err) {
+          setError(err.message || 'Gagal menghapus akun.')
         }
-        throw delErr
       }
-      setSuccess(`Akun "${account.label || account.pos}" berhasil dihapus.`)
-      await loadAdminData()
-    } catch (err) {
-      setError(err.message || 'Gagal menghapus akun.')
-    }
+    })
   }
 
   const handleCalibrateBalances = async (e) => {
@@ -1782,101 +1839,124 @@ const Admin = () => {
       )}
 
       {/* Navigation Sub-Tabs */}
-      <div className="bg-surface border border-border p-1.5 rounded-2xl flex items-center gap-1.5 overflow-x-auto no-scrollbar scroll-smooth shrink-0">
-        {features.hasMenuCatalog && (
+      <div className="bg-surface border border-border p-1.5 rounded-2xl flex items-center md:flex-wrap gap-1.5 overflow-x-auto md:overflow-visible no-scrollbar scroll-smooth shrink-0">
+        {(canManageCatalog || canManageStoreSettings) && features.hasMenuCatalog && (
           <button
             onClick={() => setActiveTab('menu')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+            className={`min-h-[44px] md:min-h-[38px] flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'menu' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
             }`}
           >
             <Utensils size={14} />
-            Menu & Resep
+            Menu &amp; Resep
           </button>
         )}
-        {features.hasCarwashPackages && (
+        {(canManageCatalog || canManageStoreSettings) && features.hasCarwashPackages && (
           <button
             onClick={() => setActiveTab('carwash-packages')}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+            className={`min-h-[44px] md:min-h-[38px] flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === 'carwash-packages' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
             }`}
           >
-            <Sparkles size={14} />
+            <Car size={14} />
             Paket Cuci
           </button>
         )}
-        <button
-          onClick={() => setActiveTab('merchandise')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
-            activeTab === 'merchandise' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
-          }`}
-        >
-          <ShoppingBag size={14} />
-          Merchandise
-        </button>
-        <button
-          onClick={() => setActiveTab('cashier-pay')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
-            activeTab === 'cashier-pay' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
-          }`}
-        >
-          <CreditCard size={14} />
-          Kasir & Bayar
-        </button>
-        <button
-          onClick={() => setActiveTab('calibration')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
-            activeTab === 'calibration' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
-          }`}
-        >
-          <Wallet size={14} />
-          Rekening Kas
-        </button>
-        <button
-          onClick={() => setActiveTab('discounts')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
-            activeTab === 'discounts' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
-          }`}
-        >
-          <Percent size={14} />
-          Diskon/Promo
-        </button>
-        <button
-          onClick={() => setActiveTab('categories')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
-            activeTab === 'categories' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
-          }`}
-        >
-          <Tag size={14} />
-          Kategori Transaksi
-        </button>
-        <button
-          onClick={() => setActiveTab('manual-eod')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
-            activeTab === 'manual-eod' ? 'bg-warning text-ink-foreground font-bold shadow-sm' : 'text-warning hover:text-foreground hover:bg-surface-hover'
-          }`}
-        >
-          <CalendarCheck size={14} />
-          Tutup Kasir (EOD)
-        </button>
-        <button
-          onClick={() => setActiveTab('receipt-settings')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
-            activeTab === 'receipt-settings' ? 'bg-primary text-primary-foreground shadow-md ring-2 ring-ring/30' : 'text-primary hover:text-primary hover:bg-surface-hover'
-          }`}
-        >
-          <Printer size={14} />
-          Printer & Struk
-        </button>
-        <button
-          onClick={() => setActiveTab('license')}
-          className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
-            activeTab === 'license' ? 'bg-warning text-ink-foreground font-bold shadow-sm' : 'text-warning hover:text-foreground hover:bg-surface-hover'
-          }`}
-        >
-          <ShieldCheck size={14} />
-          Lisensi
-        </button>
+        {(canManageCatalog || canManageStoreSettings) && (
+          <button
+            onClick={() => setActiveTab('merchandise')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+              activeTab === 'merchandise' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
+            }`}
+          >
+            <ShoppingBag size={14} />
+            Merchandise
+          </button>
+        )}
+        {canManageStoreSettings && (
+          <>
+            <button
+              onClick={() => setActiveTab('cashier-pay')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'cashier-pay' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
+              }`}
+            >
+              <CreditCard size={14} />
+              Kasir &amp; Bayar
+            </button>
+            <button
+              onClick={() => setActiveTab('calibration')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'calibration' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
+              }`}
+            >
+              <Wallet size={14} />
+              Rekening Kas
+            </button>
+          </>
+        )}
+        {(canManageCatalog || canManageStoreSettings) && (
+          <>
+            <button
+              onClick={() => setActiveTab('discounts')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'discounts' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
+              }`}
+            >
+              <Percent size={14} />
+              Diskon/Promo
+            </button>
+            <button
+              onClick={() => setActiveTab('categories')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'categories' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
+              }`}
+            >
+              <Tag size={14} />
+              Kategori Transaksi
+            </button>
+          </>
+        )}
+        {canManageStoreSettings && (
+          <>
+            <button
+              onClick={() => setActiveTab('manual-eod')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'manual-eod' ? 'bg-warning text-ink-foreground font-bold shadow-sm' : 'text-warning hover:text-foreground hover:bg-surface-hover'
+              }`}
+            >
+              <CalendarCheck size={14} />
+              Tutup Kasir (EOD)
+            </button>
+            <button
+              onClick={() => setActiveTab('receipt-settings')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'receipt-settings' ? 'bg-primary text-primary-foreground shadow-md ring-2 ring-ring/30' : 'text-primary hover:text-primary hover:bg-surface-hover'
+              }`}
+            >
+              <Printer size={14} />
+              Printer &amp; Struk
+            </button>
+            <button
+              onClick={() => setActiveTab('role-access')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                activeTab === 'role-access' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
+              }`}
+            >
+              <ShieldCheck size={14} />
+              Hak Akses Role
+            </button>
+            <button
+              onClick={() => setActiveTab('license')}
+              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 ${
+                activeTab === 'license' ? 'bg-warning text-ink-foreground font-bold shadow-sm' : 'text-warning hover:text-foreground hover:bg-surface-hover'
+              }`}
+            >
+              <ShieldCheck size={14} />
+              Lisensi
+            </button>
+          </>
+        )}
       </div>
 
       {/* CONTENT TAB 1: Menu & Resep */}
@@ -1912,7 +1992,7 @@ const Admin = () => {
                 }`}
               >
                 <span>Semua</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                <span className={`text-[11px] px-1.5 py-0.2 rounded-full font-mono ${
                   selectedMenuCategory === 'Semua' ? 'bg-black/20 text-foreground' : 'bg-subsurface text-primary'
                 }`}>
                   {menuItems.length}
@@ -1932,7 +2012,7 @@ const Admin = () => {
                     }`}
                   >
                     <span>{cat}</span>
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono ${
+                    <span className={`text-[11px] px-1.5 py-0.2 rounded-full font-mono ${
                       isSelected ? 'bg-black/20 text-foreground' : 'bg-subsurface text-primary'
                     }`}>
                       {count}
@@ -1944,6 +2024,63 @@ const Admin = () => {
           </div>
 
           <div className="bg-surface border border-border rounded-2xl overflow-hidden">
+            {filteredMenuItems.length === 0 ? (
+              <EmptyState
+                icon={Coffee}
+                title={selectedMenuCategory !== 'Semua' ? 'Menu tidak ditemukan' : 'Belum ada menu F&B'}
+                description={selectedMenuCategory !== 'Semua' ? 'Belum ada menu pada kategori ini. Pilih kategori lain atau tambahkan menu baru.' : 'Tambahkan menu makanan, minuman, atau resep BOM untuk mulai berjualan di POS.'}
+                actionLabel="Tambah Menu F&B"
+                actionVariant="primary"
+                onAction={openAddMenuModal}
+                className="border-0 rounded-none"
+              />
+            ) : (
+            <>
+            <div className="md:hidden divide-y divide-border">
+              {filteredMenuItems.map((item) => {
+                const menuRecipes = resepList.filter(r =>
+                  (isPostgresUuid(item.id) && r.menu_id === item.id) ||
+                  (!r.menu_id && r.nama_menu === item.nama_menu)
+                )
+                return (
+                  <div key={`mob-${item.id || item.id_menu || item.nama_menu}`} className="p-4 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-foreground truncate">{item.nama_menu}</p>
+                        <span className="text-[11px] font-bold uppercase text-muted">{item.is_bundling ? 'Promo/Bundling' : item.kategori}</span>
+                      </div>
+                      <span className="font-mono tabular-nums font-bold text-sm text-primary shrink-0">{formatRupiah(item.harga)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-muted">
+                        {menuRecipes.length > 0 ? `${menuRecipes.length} bahan resep` : 'Tanpa bahan baku'}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditMenuModal(item)}
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-subsurface border border-border text-primary cursor-pointer"
+                          title="Edit Menu & Resep"
+                          aria-label={`Edit ${item.nama_menu}`}
+                        >
+                          <Edit3 size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMenu(item)}
+                          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-destructive-bg border border-destructive/30 text-destructive cursor-pointer"
+                          title="Hapus Menu"
+                          aria-label={`Hapus ${item.nama_menu}`}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            <div className="hidden md:block">
             <TableContainer>
               <Table>
                 <thead>
@@ -1973,15 +2110,15 @@ const Admin = () => {
                                 className="w-10 h-10 rounded-xl object-cover border border-border shrink-0"
                               />
                             ) : (
-                              <div className="w-10 h-10 rounded-xl bg-subsurface border border-border flex items-center justify-center text-base shrink-0">
-                                ☕
+                              <div className="w-10 h-10 rounded-xl bg-subsurface border border-border flex items-center justify-center text-muted shrink-0">
+                                <Coffee size={18} strokeWidth={1.75} />
                               </div>
                             )}
                             <span className="font-bold text-foreground">{item.nama_menu}</span>
                           </div>
                         </td>
                         <td className="p-4">
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                          <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold uppercase ${
                             item.is_bundling ? 'bg-destructive-bg text-destructive' : 'bg-subsurface text-muted'
                           }`}>
                             {item.is_bundling ? 'Promo/Bundling' : item.kategori}
@@ -2000,7 +2137,7 @@ const Admin = () => {
                           )}
                         </td>
                         <td className="p-4">
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
+                          <span className={`text-[11px] px-2 py-0.5 rounded-full font-extrabold ${
                             item.is_active ? 'bg-primary-soft text-primary-soft-foreground' : 'bg-subsurface text-muted-dark'
                           }`}>
                             {item.is_active ? 'AKTIF' : 'NONAKTIF'}
@@ -2030,6 +2167,9 @@ const Admin = () => {
                 </tbody>
               </Table>
             </TableContainer>
+            </div>
+            </>
+            )}
           </div>
         </div>
       )}
@@ -2070,7 +2210,7 @@ const Admin = () => {
               <div className="space-y-1">
                 <h4 className="font-bold text-sm text-foreground flex items-center gap-2">
                   <span>Ingin Membuat Akun Login Kasir (Email & Password)?</span>
-                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground font-bold">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground font-bold">
                     Akun Login Sistem
                   </span>
                 </h4>
@@ -2120,7 +2260,7 @@ const Admin = () => {
                   <span className="text-sm font-bold text-foreground">{c.nama}</span>
                   <button
                     onClick={() => toggleCashierActive(c, c.is_active)}
-                    className={`text-[10px] px-3 py-1 rounded font-bold border transition-colors ${
+                    className={`text-[11px] px-3 py-1 rounded font-bold border transition-colors ${
                       c.is_active 
                         ? 'bg-primary-soft text-primary-soft-foreground border-success/30' 
                         : 'bg-subsurface text-muted-dark border-border'
@@ -2159,7 +2299,7 @@ const Admin = () => {
                   <span className="text-sm font-bold text-foreground">{p.nama}</span>
                   <button
                     onClick={() => togglePaymentActive(p.nama, p.is_active)}
-                    className={`text-[10px] px-3 py-1 rounded font-bold border transition-colors ${
+                    className={`text-[11px] px-3 py-1 rounded font-bold border transition-colors ${
                       p.is_active 
                         ? 'bg-primary-soft text-primary-soft-foreground border-success/30' 
                         : 'bg-subsurface text-muted-dark border-border'
@@ -2234,12 +2374,12 @@ const Admin = () => {
                     <div className="flex justify-between items-start gap-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border uppercase ${
+                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border uppercase ${
                             acc.tipe === 'CASH' ? 'bg-success-bg text-success border-success/30' : 'bg-primary-soft text-primary-soft-foreground border-primary/30'
                           }`}>
                             {acc.tipe || (acc.pos === 'SALDO CASH' ? 'CASH' : 'BANK')}
                           </span>
-                          <span className="text-[10px] text-muted-dark font-mono">{acc.pos}</span>
+                          <span className="text-[11px] text-muted-dark font-mono">{acc.pos}</span>
                         </div>
                         <h4 className="font-bold text-foreground text-sm mt-1.5">{acc.label || acc.pos}</h4>
                         <p className="text-[11px] text-muted mt-0.5">{acc.keterangan || (acc.pos === 'SALDO CASH' ? 'Uang fisik di kasir' : 'Rekening bank operasional')}</p>
@@ -2278,7 +2418,7 @@ const Admin = () => {
                     </div>
 
                     <div className="pt-2 border-t border-border flex justify-between items-center">
-                      <span className="text-[10px] text-muted-dark uppercase font-bold">
+                      <span className="text-[11px] text-muted-dark uppercase font-bold">
                         Saldo Buku ERPPoss{acc.is_active === false ? ' (Nonaktif)' : ''}
                       </span>
                       <span className={`font-mono tabular-nums font-black text-base ${colorText}`}>
@@ -2319,7 +2459,7 @@ const Admin = () => {
                     <div key={acc.pos || idx} className="p-3.5 rounded-xl bg-subsurface border border-border space-y-2">
                       <div className="flex justify-between items-center text-xs">
                         <span className="font-semibold text-foreground">
-                          {acc.label || acc.pos} <span className="text-[10px] text-muted-dark font-mono">({acc.pos})</span>
+                          {acc.label || acc.pos} <span className="text-[11px] text-muted-dark font-mono">({acc.pos})</span>
                         </span>
                         <span className="font-bold text-primary">
                           Berjalan: {formatRupiah(currentVal)}
@@ -2371,12 +2511,12 @@ const Admin = () => {
                   <Plus className="text-primary" size={18} />
                   <span>Tambah Diskon</span>
                 </h3>
-                <p className="text-[10px] text-muted-dark mt-0.5">Daftarkan promo atau diskon baru untuk digunakan di kasir.</p>
+                <p className="text-[11px] text-muted-dark mt-0.5">Daftarkan promo atau diskon baru untuk digunakan di kasir.</p>
               </div>
 
               <form onSubmit={handleSaveDiscount} className="space-y-3">
                 <div className="space-y-1">
-                  <label className="text-[10px] text-muted font-bold uppercase tracking-wider block">Nama Diskon / Promo</label>
+                  <label className="text-[11px] text-muted font-bold uppercase tracking-wider block">Nama Diskon / Promo</label>
                   <input
                     type="text"
                     required
@@ -2388,7 +2528,7 @@ const Admin = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] text-muted font-bold uppercase tracking-wider block">Tipe Potongan</label>
+                  <label className="text-[11px] text-muted font-bold uppercase tracking-wider block">Tipe Potongan</label>
                   <CustomSelect
                     value={discountForm.tipe}
                     onChange={(val) => setDiscountForm(prev => ({ ...prev, tipe: val }))}
@@ -2403,7 +2543,7 @@ const Admin = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] text-muted font-bold uppercase tracking-wider block">
+                  <label className="text-[11px] text-muted font-bold uppercase tracking-wider block">
                     {discountForm.tipe === 'Persen' ? 'Besar Persen (%)' : 'Besar Potongan (Rp)'}
                   </label>
                   <input
@@ -2419,7 +2559,7 @@ const Admin = () => {
                 </div>
 
                 <div className="space-y-1">
-                  <label className="text-[10px] text-muted font-bold uppercase tracking-wider block">Kategori Berlaku</label>
+                  <label className="text-[11px] text-muted font-bold uppercase tracking-wider block">Kategori Berlaku</label>
                   <CustomSelect
                     value={discountForm.kategori}
                     onChange={(val) => setDiscountForm(prev => ({ ...prev, kategori: val }))}
@@ -2451,7 +2591,7 @@ const Admin = () => {
                   <Percent className="text-primary" size={18} />
                   <span>Daftar Diskon Terdaftar</span>
                 </h3>
-                <p className="text-[10px] text-muted-dark mt-0.5">Daftar promo aktif yang dapat dipilih oleh kasir.</p>
+                <p className="text-[11px] text-muted-dark mt-0.5">Daftar promo aktif yang dapat dipilih oleh kasir.</p>
               </div>
 
               <div className="bg-subsurface border border-border rounded-xl overflow-hidden divide-y divide-border">
@@ -2463,11 +2603,11 @@ const Admin = () => {
                       <div>
                         <div className="font-extrabold text-foreground uppercase tracking-wide flex items-center gap-2">
                           <span>{d.nama}</span>
-                          <span className="text-[9px] px-2 py-0.5 rounded-full font-mono bg-surface text-muted">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full font-mono bg-surface text-muted">
                             {d.kategori === 'Semua' ? 'Cafe & Carwash' : d.kategori}
                           </span>
                         </div>
-                        <div className="text-[10px] text-muted-dark mt-1">
+                        <div className="text-[11px] text-muted-dark mt-1">
                           Tipe: {d.tipe === 'Persen' ? 'Persentase' : 'Rupiah'}
                         </div>
                       </div>
@@ -2553,7 +2693,7 @@ const Admin = () => {
                   }`}
                 >
                   <span>{j}</span>
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
+                  <span className={`text-[11px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
                     isActive ? 'bg-subsurface text-foreground' : 'bg-subsurface text-muted'
                   }`}>
                     {count}
@@ -2617,12 +2757,12 @@ const Admin = () => {
                             <div className="flex items-center gap-2">
                               <span>{cat.nama_kategori}</span>
                               {cat.is_active === false && (
-                                <span className="px-1.5 py-0.5 rounded text-[9px] bg-destructive-bg text-destructive">Nonaktif</span>
+                                <span className="px-1.5 py-0.5 rounded text-[11px] bg-destructive-bg text-destructive">Nonaktif</span>
                               )}
                             </div>
                           </td>
                           <td className="py-3 px-4">
-                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-bold ${
+                            <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold ${
                               isCafe ? 'bg-warning-bg text-warning border border-warning/30' :
                               isCarwash ? 'bg-primary-soft text-primary-soft-foreground border border-primary/30' :
                               isBersama ? 'bg-primary-soft text-primary-soft-foreground border border-primary/30' :
@@ -2634,7 +2774,7 @@ const Admin = () => {
                             </span>
                           </td>
                           <td className="py-3 px-4">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                            <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
                               cat.tipe_arus === 'PEMASUKAN' ? 'bg-success-bg text-success' : 'bg-destructive-bg text-destructive'
                             }`}>
                               {cat.tipe_arus}
@@ -2645,11 +2785,11 @@ const Admin = () => {
                           </td>
                           <td className="py-3 px-4 text-center">
                             {cat.boleh_kasir ? (
-                              <span className="px-2 py-0.5 rounded-full bg-success-bg text-success border border-success/30 font-bold text-[10px]">
+                              <span className="px-2 py-0.5 rounded-full bg-success-bg text-success border border-success/30 font-bold text-[11px]">
                                 Kasir Boleh
                               </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-subsurface text-muted font-bold text-[10px]">
+                              <span className="px-2 py-0.5 rounded-full bg-subsurface text-muted font-bold text-[11px]">
                                 Hanya Owner
                               </span>
                             )}
@@ -2782,7 +2922,7 @@ const Admin = () => {
                     <CheckCircle size={16} />
                     <span><strong>Status: Belum Ada Rekap di Cashflow</strong> — Data omzet & pengeluaran untuk tanggal <strong>{manualEodDate}</strong> aman untuk dimasukkan.</span>
                   </div>
-                  <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-success-bg text-success">Siap Proses</span>
+                  <span className="text-[11px] uppercase font-bold px-2 py-0.5 rounded bg-success-bg text-success">Siap Proses</span>
                 </div>
               ) : (
                 <div className="p-3.5 rounded-xl bg-warning-bg border border-warning/30 text-warning text-xs space-y-2">
@@ -2791,7 +2931,7 @@ const Admin = () => {
                       <AlertCircle size={16} className="text-warning shrink-0" />
                       <span>Perhatian: Tanggal {manualEodDate} sudah memiliki {manualEodData.existingCashflows.length} transaksi rekap di Cashflow!</span>
                     </div>
-                    <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-warning-bg text-warning">Sudah Ada Rekap</span>
+                    <span className="text-[11px] uppercase font-bold px-2 py-0.5 rounded bg-warning-bg text-warning">Sudah Ada Rekap</span>
                   </div>
                   <div className="pl-6 text-[11px] text-warning space-y-1">
                     {manualEodData.existingCashflows.map((cf, idx) => (
@@ -2811,29 +2951,29 @@ const Admin = () => {
           {/* Metric Summary Cards */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-surface border border-border p-4.5 rounded-2xl">
-              <span className="text-muted-dark text-[10px] font-bold uppercase tracking-wider block">Pemasukan Cash (Omzet Tunai)</span>
+              <span className="text-muted-dark text-[11px] font-bold uppercase tracking-wider block">Pemasukan Cash (Omzet Tunai)</span>
               <h3 className="text-xl font-black text-primary mt-1">{formatRupiah(manualEodData.totalCash)}</h3>
-              <span className="text-[10px] text-muted-dark mt-1 block">Tujuan: SALDO CASH</span>
+              <span className="text-[11px] text-muted-dark mt-1 block">Tujuan: SALDO CASH</span>
             </div>
 
             <div className="bg-surface border border-border p-4.5 rounded-2xl">
-              <span className="text-muted-dark text-[10px] font-bold uppercase tracking-wider block">Pemasukan QRIS / Transfer</span>
+              <span className="text-muted-dark text-[11px] font-bold uppercase tracking-wider block">Pemasukan QRIS / Transfer</span>
               <h3 className="text-xl font-black text-primary mt-1">{formatRupiah(manualEodData.totalQris)}</h3>
-              <span className="text-[10px] text-muted-dark mt-1 block truncate">Tujuan: {manualEodQrisPos}</span>
+              <span className="text-[11px] text-muted-dark mt-1 block truncate">Tujuan: {manualEodQrisPos}</span>
             </div>
 
             <div className="bg-surface border border-border p-4.5 rounded-2xl">
-              <span className="text-muted-dark text-[10px] font-bold uppercase tracking-wider block">Pengeluaran Kasir</span>
+              <span className="text-muted-dark text-[11px] font-bold uppercase tracking-wider block">Pengeluaran Kasir</span>
               <h3 className="text-xl font-black text-destructive mt-1">{formatRupiah(manualEodData.totalExpense)}</h3>
-              <span className="text-[10px] text-muted-dark mt-1 block">Sumber: SALDO CASH</span>
+              <span className="text-[11px] text-muted-dark mt-1 block">Sumber: SALDO CASH</span>
             </div>
 
             <div className="bg-surface border border-border p-4.5 rounded-2xl">
-              <span className="text-muted-dark text-[10px] font-bold uppercase tracking-wider block">Estimasi Kas Bersih Hari Ini</span>
+              <span className="text-muted-dark text-[11px] font-bold uppercase tracking-wider block">Estimasi Kas Bersih Hari Ini</span>
               <h3 className="text-xl font-black text-foreground mt-1">
                 {formatRupiah(manualEodData.totalCash + manualEodData.totalQris - manualEodData.totalExpense)}
               </h3>
-              <span className="text-[10px] text-muted-dark mt-1 block">Total Omzet - Beban Kasir</span>
+              <span className="text-[11px] text-muted-dark mt-1 block">Total Omzet - Beban Kasir</span>
             </div>
           </div>
 
@@ -2857,7 +2997,7 @@ const Admin = () => {
                 ) : (
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="text-muted-dark font-bold border-b border-border text-[10px] uppercase">
+                      <tr className="text-muted-dark font-bold border-b border-border text-[11px] uppercase">
                         <th className="py-2">No. Struk</th>
                         <th className="py-2">Metode</th>
                         <th className="py-2 text-right">Tagihan</th>
@@ -2868,7 +3008,7 @@ const Admin = () => {
                         <tr key={s.id_struk} className="hover:bg-surface-hover">
                           <td className="py-2 font-mono text-[11px] text-muted">{s.id_struk}</td>
                           <td className="py-2">
-                            <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            <span className={`px-1.5 py-0.5 rounded text-[11px] font-bold ${
                               s.metode_bayar === 'CASH' ? 'bg-success-bg text-success' : 'bg-primary-soft text-primary-soft-foreground'
                             }`}>
                               {s.metode_bayar}
@@ -2903,7 +3043,7 @@ const Admin = () => {
                 ) : (
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="text-muted-dark font-bold border-b border-border text-[10px] uppercase">
+                      <tr className="text-muted-dark font-bold border-b border-border text-[11px] uppercase">
                         <th className="py-2">Keterangan</th>
                         <th className="py-2">Kategori</th>
                         <th className="py-2 text-right">Nominal</th>
@@ -2958,12 +3098,17 @@ const Admin = () => {
       )}
 
       {/* CONTENT TAB 8: Kustomisasi Teks & Format Struk Kasir Thermal */}
-      {activeTab === 'receipt-settings' && (
+      {activeTab === 'receipt-settings' && canManageStoreSettings && (
         <ReceiptCustomizer />
       )}
 
-      {/* CONTENT TAB 9: Status Lisensi & Langganan Software */}
-      {activeTab === 'license' && (
+      {/* CONTENT TAB 9: Hak Akses Role & Override Kebijakan Outlet (Owner Only) */}
+      {activeTab === 'role-access' && canManageStoreSettings && (
+        <RoleAccessManager />
+      )}
+
+      {/* CONTENT TAB 10: Status Lisensi & Langganan Software */}
+      {activeTab === 'license' && canManageStoreSettings && (
         <LicenseManager
           licenseData={licenseData}
           storeName={getReceiptConfig()?.storeName || 'Outlet Carwash & Cafe'}
@@ -2973,7 +3118,7 @@ const Admin = () => {
 
       {/* MODAL MASTER KATEGORI CASHFLOW (KUNCI KATEGORI KE JENIS) */}
       {showCategoryModal && (
-        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in">
           <div className="bg-surface border border-border w-full max-w-lg p-6 rounded-2xl shadow-2xl bg-subsurface text-foreground animate-pop-in">
             <div className="flex justify-between items-center border-b border-border pb-3 mb-4">
               <h3 className="text-base font-bold text-foreground flex items-center gap-2">
@@ -3147,7 +3292,7 @@ const Admin = () => {
 
       {/* MODAL MASTER AKUN LIKUIDITAS (KAS & BANK) */}
       {showAccountModal && (
-        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-lg p-6 rounded-2xl shadow-2xl bg-subsurface text-foreground">
             <div className="flex justify-between items-center border-b border-border pb-3 mb-4">
               <h3 className="text-base font-bold text-foreground flex items-center gap-2">
@@ -3184,7 +3329,7 @@ const Admin = () => {
                   className="w-full bg-subsurface border border-border rounded-xl px-3 py-2 text-sm text-foreground focus:outline-none focus:border-ring disabled:opacity-50"
                   required
                 />
-                <p className="text-[10px] text-muted-dark mt-1">Kode unik yang dicatat di tabel mutasi cashflow.</p>
+                <p className="text-[11px] text-muted-dark mt-1">Kode unik yang dicatat di tabel mutasi cashflow.</p>
               </div>
 
               <div>
@@ -3301,7 +3446,7 @@ const Admin = () => {
 
       {/* MODAL 1: Tambah/Edit Menu & Resep */}
       {showMenuModal && (
-        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-2xl p-4 sm:p-6 rounded-2xl shadow-2xl max-h-[90dvh] flex flex-col overflow-hidden">
             <div className="flex justify-between items-center border-b border-border pb-4 mb-4 shrink-0">
               <h3 className="text-lg font-bold text-foreground">
@@ -3457,12 +3602,12 @@ const Admin = () => {
                             className="w-full bg-subsurface border border-border rounded py-1 px-2 text-foreground text-xs text-center font-mono"
                           />
                         </div>
-                        <span className="text-[10px] text-muted-dark w-12 font-mono">{row.satuan}</span>
+                        <span className="text-[11px] text-muted-dark w-12 font-mono">{row.satuan}</span>
                         <div className="text-right min-w-[75px] shrink-0">
                           <div className="text-xs font-mono font-bold text-primary tabular-nums">
                             {formatRupiah(costInfo.subtotalCost)}
                           </div>
-                          <div className="text-[9px] text-muted-dark font-mono">
+                          <div className="text-[11px] text-muted-dark font-mono">
                             {costInfo.isStockPriceZero ? 'Rp 0 (stok)' : `@${formatRupiah(costInfo.unitCost)}`}
                           </div>
                         </div>
@@ -3529,7 +3674,7 @@ const Admin = () => {
 
               <div className="flex items-center justify-end gap-3">
                 <div className="text-right pr-2 border-r border-border">
-                  <span className="block text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <span className="block text-[11px] font-semibold uppercase tracking-wider text-muted">
                     Harga Diterapkan
                   </span>
                   <span className="text-sm font-black font-mono tabular-nums text-primary">
@@ -3558,7 +3703,7 @@ const Admin = () => {
 
       {/* MODAL 2: Tambah Bahan Baku Baru */}
       {showIngredientModal && (
-        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto animate-fade-in">
           <div className="bg-surface border border-border w-full max-w-md p-6 rounded-2xl shadow-2xl relative max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
               <h3 className="text-lg font-bold text-foreground">Tambah Bahan Baku Baru</h3>
@@ -3677,7 +3822,7 @@ const Admin = () => {
 
       {/* MODAL 2b: Edit Bahan Baku */}
       {editingIngredient && (
-        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto animate-fade-in">
           <div className="bg-surface border border-border w-full max-w-md p-6 rounded-2xl shadow-2xl relative max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
               <h3 className="text-lg font-bold text-foreground">Edit Bahan Baku</h3>
@@ -3784,7 +3929,7 @@ const Admin = () => {
       )}
       {/* MODAL OPNAME / KEBOCORAN */}
       {opnameIngredient && (
-        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] backdrop-blur-md flex justify-center items-center p-3 sm:p-4 z-50 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] flex justify-center items-center p-3 sm:p-4 z-50 overflow-y-auto animate-fade-in">
           <div className="bg-surface border border-border w-full max-w-md p-6 rounded-2xl shadow-2xl relative max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <h3 className="text-xl font-bold text-foreground mb-2">Opname & Kebocoran</h3>
             <p className="text-xs text-muted mb-6 border-b border-border pb-4">
@@ -3889,7 +4034,7 @@ const Admin = () => {
 
       {/* CUSTOM MODAL: Alert / Confirm */}
       {customAlert && (
-        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-[9999] animate-fade-in">
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-[9999] animate-fade-in">
           <div className="bg-surface border border-border w-full max-w-sm p-6 rounded-2xl shadow-2xl shadow-sm animate-pop-in text-center">
             <div className="mb-4">
               {customAlert.title === 'Sukses' ? (
@@ -3939,6 +4084,15 @@ const Admin = () => {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        onOpenChange={(open) => { if (!open) setConfirmState(null) }}
+        title={confirmState?.title}
+        description={confirmState?.description}
+        confirmLabel={confirmState?.confirmLabel}
+        variant={confirmState?.variant || 'destructive'}
+        onConfirm={confirmState?.onConfirm}
+      />
     </div>
   )
 }

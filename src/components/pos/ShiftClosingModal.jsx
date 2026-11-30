@@ -109,7 +109,7 @@ export default function ShiftClosingModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
       <div className="w-full max-w-lg bg-surface border border-border rounded-3xl shadow-2xl relative flex flex-col max-h-[92dvh] overflow-hidden my-auto">
         {/* Pinned Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-border shrink-0 bg-surface">

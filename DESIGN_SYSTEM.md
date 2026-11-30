@@ -1,14 +1,15 @@
-# RELAYPOS ENTERPRISE DESIGN SYSTEM & UI/UX MASTER ARCHITECTURE (V3.0)
-> **Status Dokumen:** FULLY APPROVED (ACC) oleh User  
-> **Platform Target:** Tablet Android (Google Chrome Landscape) & Mobile Crew  
-> **Filosofi Inti:** Solid Tactile Enterprise, Zero-Body-Scroll, Touch-First Ergonomics, Zero-AI-Slop (21st.dev Standard).
+# RELAYPOS ENTERPRISE DESIGN SYSTEM & UI/UX MASTER ARCHITECTURE
+> **Single Source of Truth (v5.0):** [`design-system/MASTER.md`](./design-system/MASTER.md) (Fintech Cobalt Light + Pure Carbon Obsidian Dark D1 + Logo B3)  
+> **Page Overrides:** [`design-system/pages/pos.md`](./design-system/pages/pos.md), [`design-system/pages/backoffice-and-platform.md`](./design-system/pages/backoffice-and-platform.md), [`design-system/pages/responsive-mobile-tablet.md`](./design-system/pages/responsive-mobile-tablet.md)  
+> **Status Dokumen:** Archived v3.0 Blueprint — Bagian UI/warna/shell di bawah telah digantikan oleh **v5.0** di `design-system/MASTER.md` (Dual-Mode Surface, `src/index.css` 3-layer tokens, zero `backdrop-blur`, zero `<Sparkles />` pada fitur non-AI).
 
 ---
 
-## 🎨 1. MASTER UI KIT (SATU DESIGN SYSTEM TUNGGAL)
+## 🎨 1. MASTER UI KIT (ACUAN TUNGGAL v5.0)
+Gunakan token semantik di `src/index.css` (`--canvas`, `--surface`, `--subsurface`, `--primary`, `--foreground`, `--muted`, `--muted-dark`, `--border`) dan spesifikasi lengkap di [`design-system/MASTER.md`](./design-system/MASTER.md). Catatan arsitektur historis v3.0 di bawah hanya dipertahankan sebagai referensi migrasi skema data:
 
-### 1.1 Palet Warna Baku (Solid Enterprise Slate Hierarchy)
-Menghilangkan semua blur berat (`backdrop-blur-xl`), gradasi ungu neon generik (*AI slop*), dan bayangan tebal yang memicu throttling pada GPU tablet Android:
+### 1.1 Referensi Historis v3.0 (Sudah Digantikan oleh v5.0 di `design-system/MASTER.md`)
+Menghilangkan semua blur berat (`backdrop-blur-*`), gradasi ungu neon generik (*AI slop*), dan bayangan tebal yang memicu throttling pada GPU tablet Android:
 
 | Peran Token | Kode Hex | Kelas Tailwind | Rasional & Fungsi Bisnis |
 | :--- | :--- | :--- | :--- |

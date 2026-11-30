@@ -31,11 +31,11 @@ import {
   BookOpen,
   Sun,
   Moon,
-  Sparkles
+  Terminal
 } from 'lucide-react'
 
 import { getTenantFeatures } from '../utils/businessCapabilities'
-import { ROLES, ROLE_PERMISSIONS, getRoleDisplayLabel } from '../constants/roles'
+import { ROLES, getRoleDisplayLabel, hasAnyPermission, hasPermission } from '../constants/roles'
 import ChangePasswordModal from './auth/ChangePasswordModal'
 import FeedbackModal from './common/FeedbackModal'
 
@@ -81,6 +81,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
   const [profilePortalCoords, setProfilePortalCoords] = useState({ top: 0, left: 0, width: 224 })
   const profileMenuRef = useRef(null)
   const currentRole = profile?.role || 'Kasir'
+  const roleOverrides = activeTenant?.role_overrides || null
   const currentBusinessType = activeTenant?.business_type || 'HYBRID'
   const features = getTenantFeatures(currentBusinessType)
 
@@ -157,7 +158,10 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
   }, [])
 
   const isItemVisible = (item) => {
-    if (item.allowedRoles && Array.isArray(item.allowedRoles)) {
+    if (item.requiredPermission) {
+      const keys = Array.isArray(item.requiredPermission) ? item.requiredPermission : [item.requiredPermission]
+      if (!hasAnyPermission(currentRole, keys, roleOverrides)) return false
+    } else if (item.allowedRoles && Array.isArray(item.allowedRoles)) {
       if (!item.allowedRoles.includes(currentRole)) return false
     }
     if (item.ownerOnly && currentRole !== ROLES.OWNER) {
@@ -181,6 +185,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
   }
   const currentRoleLabel = getRoleDisplayLabel(currentRole)
 
+  const canManageStoreSettings = hasPermission(currentRole, 'CAN_MANAGE_STORE_SETTINGS', roleOverrides)
+
   const navSections = [
     {
       title: 'UTAMA',
@@ -189,18 +195,18 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           name: 'Dashboard',
           path: '/dashboard',
           icon: LayoutDashboard,
-          allowedRoles: ROLE_PERMISSIONS.CAN_VIEW_EXECUTIVE_DASHBOARD
+          requiredPermission: 'CAN_VIEW_EXECUTIVE_DASHBOARD'
         }
       ]
     },
     {
-      title: 'AI & DATA STUDIO',
+      title: 'Studio Data',
       items: [
         {
           name: 'AI Data Studio',
           path: '/ai-studio',
-          icon: Sparkles,
-          allowedRoles: ROLE_PERMISSIONS.CAN_VIEW_EXECUTIVE_DASHBOARD
+          icon: Terminal,
+          requiredPermission: 'CAN_VIEW_EXECUTIVE_DASHBOARD'
         }
       ]
     },
@@ -211,20 +217,20 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           name: 'Kasir POS',
           path: '/pos',
           icon: ShoppingCart,
-          allowedRoles: ROLE_PERMISSIONS.CAN_ACCESS_POS
+          requiredPermission: 'CAN_ACCESS_POS'
         },
         {
           name: 'Antrean Carwash',
           path: '/queue',
           icon: Car,
-          allowedRoles: ROLE_PERMISSIONS.CAN_ACCESS_QUEUE,
+          requiredPermission: 'CAN_ACCESS_QUEUE',
           requiresFeature: 'hasQueue'
         },
         {
           name: 'Pelanggan & CRM',
           path: '/crm',
           icon: UserCheck,
-          allowedRoles: ROLE_PERMISSIONS.CAN_ACCESS_CRM,
+          requiredPermission: 'CAN_ACCESS_CRM',
           requiresFeature: 'hasCRM'
         }
       ]
@@ -236,13 +242,13 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           name: 'Buku Kas Keuangan',
           path: '/finance',
           icon: DollarSign,
-          allowedRoles: ROLE_PERMISSIONS.CAN_VIEW_FINANCE
+          requiredPermission: 'CAN_VIEW_FINANCE'
         },
         {
           name: 'Laporan Akuntansi',
           path: '/reports',
           icon: FileText,
-          allowedRoles: ROLE_PERMISSIONS.CAN_VIEW_REPORTS
+          requiredPermission: 'CAN_VIEW_REPORTS'
         }
       ]
     },
@@ -253,13 +259,13 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           name: 'Multi-Gudang & Stok',
           path: '/gudang',
           icon: Boxes,
-          allowedRoles: ROLE_PERMISSIONS.CAN_VIEW_INVENTORY_STOCK
+          requiredPermission: 'CAN_VIEW_INVENTORY_STOCK'
         },
         {
           name: 'Karyawan & Komisi',
           path: '/karyawan',
           icon: Users,
-          allowedRoles: ROLE_PERMISSIONS.CAN_MANAGE_STAFF
+          requiredPermission: 'CAN_MANAGE_STAFF'
         }
       ]
     },
@@ -267,23 +273,23 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
       title: 'SISTEM',
       items: [
         {
-          name: 'Pengaturan Toko',
+          name: canManageStoreSettings ? 'Pengaturan Toko' : 'Katalog & Promo',
           path: '/admin',
           icon: Settings,
-          allowedRoles: ROLE_PERMISSIONS.CAN_MANAGE_STORE_SETTINGS
+          requiredPermission: ['CAN_MANAGE_STORE_SETTINGS', 'CAN_MANAGE_CATALOG']
         },
         ...(ENABLE_FOUNDER_CONSOLE ? [
           {
             name: 'Console Founder',
             path: '/founder',
             icon: ShieldAlert,
-            allowedRoles: ROLE_PERMISSIONS.CAN_MANAGE_TENANTS
+            requiredPermission: 'CAN_MANAGE_TENANTS'
           },
           {
             name: 'Database Master (Dev)',
             path: '/database',
             icon: Database,
-            allowedRoles: ROLE_PERMISSIONS.CAN_MANAGE_TENANTS
+            requiredPermission: 'CAN_MANAGE_TENANTS'
           }
         ] : [])
       ]
@@ -303,7 +309,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
     <>
       <div
         data-testid="mobile-nav-backdrop"
-        className="md:hidden fixed inset-0 top-14 bottom-16 bg-black/45 backdrop-blur-[1px] z-[45]"
+        className="md:hidden fixed inset-0 top-14 bottom-16 bg-black/45 z-[45]"
         onClick={() => setShowMobileNav(false)}
       />
       <div
@@ -311,7 +317,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
         role="dialog"
         aria-modal="true"
         aria-label="Menu Navigasi"
-        className="md:hidden fixed top-[3.75rem] right-3 w-72 max-w-[calc(100vw-1.5rem)] bg-surface border border-border rounded-2xl p-3 shadow-2xl z-[48] animate-pop-in flex flex-col gap-2 max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain pb-6 text-foreground"
+        className="md:hidden fixed top-[3.75rem] right-3 w-72 max-w-[calc(100vw-1.5rem)] bg-surface border border-border rounded-xl p-3 shadow-lg z-[48] animate-pop-in flex flex-col gap-2 max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain pb-6 text-foreground"
       >
         <div className="p-2.5 rounded-xl bg-subsurface border border-border flex items-center justify-between mb-1">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -320,7 +326,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
             </div>
             <div className="overflow-hidden min-w-0">
               <p className="font-semibold text-xs truncate text-foreground">{profile?.nama || 'Pengguna'}</p>
-              <span className={`text-[8px] px-2 py-0.5 rounded-full font-bold uppercase inline-block mt-0.5 ${getRoleBadgeStyle(currentRole)}`}>
+              <span className={`text-[9px] px-2 py-0.5 rounded-full font-bold inline-block mt-0.5 ${getRoleBadgeStyle(currentRole)}`}>
                 {currentRoleLabel}
               </span>
             </div>
@@ -335,7 +341,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           <Link
             to="/founder"
             onClick={() => setShowMobileNav(false)}
-            className="flex items-center justify-between min-h-[44px] px-3.5 py-2 rounded-full bg-warning-bg hover:opacity-90 border border-warning/35 text-xs font-bold text-warning transition-all active:scale-[0.98]"
+            className="flex items-center justify-between min-h-[44px] px-3.5 py-2 rounded-lg bg-warning-bg hover:opacity-90 border border-warning/35 text-xs font-bold text-warning transition-all active:scale-[0.98]"
           >
             <span className="flex items-center gap-2">
               <Crown size={15} strokeWidth={2} />
@@ -351,7 +357,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
 
           return (
             <div key={section.title || sIdx} className="space-y-1">
-              <p className="text-[9px] text-muted-dark font-bold uppercase tracking-wider px-2.5 pt-1">{section.title}</p>
+              <p className="text-[11px] text-muted-dark font-semibold px-2.5 pt-1">{section.title}</p>
               {visibleItems.map((item) => {
                 const Icon = item.icon
                 const isActive = location.pathname === item.path
@@ -361,7 +367,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                     key={item.name}
                     to={item.path}
                     onClick={() => setShowMobileNav(false)}
-                    className={`flex items-center justify-between min-h-[44px] px-3.5 py-2 rounded-full text-xs transition-all active:scale-[0.98] ${
+                    className={`flex items-center justify-between min-h-[44px] px-3.5 py-2 rounded-lg text-xs transition-all active:scale-[0.98] ${
                       isActive ? activeClass : inactiveClass
                     }`}
                   >
@@ -369,7 +375,12 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                       <Icon size={17} strokeWidth={1.75} />
                       <span>{item.name}</span>
                     </span>
-                    {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#93C5FD] shrink-0" />}
+                    {isActive && (
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        <span className="w-2.5 h-1 rounded-full bg-primary-foreground/85" />
+                        <span className="w-1 h-1 rounded-full bg-primary-foreground/85" />
+                      </span>
+                    )}
                   </Link>
                 )
               })}
@@ -381,7 +392,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
         <Link
           to="/panduan"
           onClick={() => setShowMobileNav(false)}
-          className="flex items-center gap-2.5 min-h-[44px] px-3.5 py-2 rounded-full text-xs text-primary-soft-foreground bg-primary-soft hover:opacity-90 transition-colors w-full text-left font-semibold"
+          className="flex items-center gap-2.5 min-h-[44px] px-3.5 py-2 rounded-lg text-xs text-primary-soft-foreground bg-primary-soft hover:opacity-90 transition-colors w-full text-left font-semibold"
         >
           <BookOpen size={16} strokeWidth={1.75} />
           <span>Panduan Pengguna</span>
@@ -392,7 +403,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
             setShowMobileNav(false)
             setShowFeedbackModal(true)
           }}
-          className="flex items-center gap-2.5 min-h-[44px] px-3.5 py-2 rounded-full text-xs text-warning bg-warning-bg hover:opacity-90 transition-colors w-full text-left font-semibold cursor-pointer"
+          className="flex items-center gap-2.5 min-h-[44px] px-3.5 py-2 rounded-lg text-xs text-warning bg-warning-bg hover:opacity-90 transition-colors w-full text-left font-semibold cursor-pointer"
         >
           <MessageSquarePlus size={16} strokeWidth={1.75} />
           <span>Beri Masukan Beta</span>
@@ -403,7 +414,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
             setShowMobileNav(false)
             setShowChangePasswordModal(true)
           }}
-          className="flex items-center gap-2.5 min-h-[44px] px-3.5 py-2 rounded-full text-xs text-foreground hover:bg-subsurface transition-colors w-full text-left font-semibold cursor-pointer"
+          className="flex items-center gap-2.5 min-h-[44px] px-3.5 py-2 rounded-lg text-xs text-foreground hover:bg-subsurface transition-colors w-full text-left font-semibold cursor-pointer"
         >
           <KeyRound size={16} strokeWidth={1.75} className="text-primary" />
           <span>Ganti Kata Sandi</span>
@@ -414,7 +425,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
             setShowMobileNav(false)
             logout()
           }}
-          className="flex items-center gap-2.5 min-h-[44px] px-3.5 py-2 rounded-full text-xs text-destructive hover:bg-destructive-bg transition-colors w-full text-left font-bold cursor-pointer"
+          className="flex items-center gap-2.5 min-h-[44px] px-3.5 py-2 rounded-lg text-xs text-destructive hover:bg-destructive-bg transition-colors w-full text-left font-bold cursor-pointer"
         >
           <LogOut size={16} strokeWidth={1.75} />
           <span>Keluar Aplikasi</span>
@@ -443,7 +454,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           <button
             type="button"
             onClick={toggleSurfaceMode}
-            className="w-10 h-10 rounded-full bg-subsurface border border-border text-muted hover:text-foreground flex items-center justify-center transition-all active:scale-95 cursor-pointer"
+            className="w-10 h-10 rounded-lg bg-subsurface border border-border text-muted hover:text-foreground flex items-center justify-center transition-all active:scale-95 cursor-pointer"
             title={resolvedMode === 'dark' ? 'Beralih ke Mode Terang' : 'Beralih ke Mode Gelap'}
             aria-label="Ubah mode tema"
           >
@@ -456,7 +467,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
             aria-label="Menu Navigasi"
             aria-expanded={showMobileNav}
             onClick={() => setShowMobileNav(!showMobileNav)}
-            className={`w-10 h-10 rounded-full border transition-all active:scale-95 flex items-center justify-center cursor-pointer ${
+            className={`w-10 h-10 rounded-lg border transition-all active:scale-95 flex items-center justify-center cursor-pointer ${
               showMobileNav
                 ? 'bg-primary border-transparent text-primary-foreground'
                 : 'bg-subsurface border-border text-muted hover:text-foreground'
@@ -474,7 +485,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
       <nav
         aria-label="Navigasi Mobile"
         data-testid="mobile-bottom-nav"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-surface/95 backdrop-blur-md border-t border-border px-2 flex items-center justify-around"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-16 bg-surface border-t border-border px-2 pb-[env(safe-area-inset-bottom,0px)] flex items-center justify-around"
       >
         {mobilePrimaryTabs.map((item) => {
           const Icon = item.icon
@@ -683,7 +694,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
               const profileMenuNode = (
                 <div
                   id="sidebar-profile-menu-portal"
-                  className="fixed z-[48] bg-surface border border-border rounded-2xl p-2 shadow-2xl animate-pop-in text-foreground"
+                  className="fixed z-[48] bg-surface border border-border rounded-xl p-2 shadow-lg animate-pop-in text-foreground"
                   style={{
                     top: `${profilePortalCoords.top}px`,
                     left: `${profilePortalCoords.left}px`,
@@ -692,7 +703,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                   }}
                 >
                   <div className="p-2 border-b border-border mb-1">
-                    <p className="text-[9px] text-muted-dark font-bold uppercase tracking-wider">Akun Terhubung</p>
+                    <p className="text-[11px] text-muted-dark font-semibold">Akun Terhubung</p>
                     <p className="text-xs font-bold text-foreground truncate mt-0.5">{profile?.nama || 'Pengguna'}</p>
                     <div className="flex items-center gap-1.5 mt-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -706,7 +717,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                       setShowProfileMenu(false)
                       setShowChangePasswordModal(true)
                     }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-foreground hover:bg-subsurface transition-all tap-tactile text-left cursor-pointer mb-1"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-foreground hover:bg-subsurface transition-all tap-tactile text-left cursor-pointer mb-1"
                   >
                     <KeyRound size={14} strokeWidth={1.75} className="text-primary" />
                     <span>Ganti Kata Sandi</span>
@@ -718,7 +729,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                       setShowProfileMenu(false)
                       logout()
                     }}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-destructive hover:bg-destructive-bg transition-all tap-tactile text-left cursor-pointer"
+                    className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-destructive hover:bg-destructive-bg transition-all tap-tactile text-left cursor-pointer"
                   >
                     <LogOut size={14} strokeWidth={1.75} />
                     <span>Keluar Aplikasi</span>
@@ -732,19 +743,19 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           <TenantSwitcher isCollapsed={isCollapsed} />
 
           {licenseStatus?.isTrial && !isCollapsed && (
-            <div className="px-3 py-1.5 rounded-full bg-warning-bg border border-warning/25 text-[10px] flex items-center justify-between">
+            <div className="px-3 py-1.5 rounded-lg bg-warning-bg border border-warning/25 text-[10px] flex items-center justify-between">
               <span className="text-warning font-semibold">Trial {licenseStatus.daysRemaining} Hari</span>
-              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-warning/15 text-warning font-bold uppercase">Uji Coba</span>
+              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-warning/15 text-warning font-bold">Uji Coba</span>
             </div>
           )}
 
           {!isCollapsed && (
             <div
-              className="px-2.5 py-1.5 rounded-full bg-subsurface border border-border text-[9px] text-muted flex items-center justify-between font-mono"
+              className="px-2.5 py-1.5 rounded-lg bg-subsurface border border-border text-[10px] text-muted flex items-center justify-between font-mono"
               title={`Build Time: ${import.meta.env.VITE_BUILD_TIME || 'Live'}`}
             >
               <span className="flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                <span className="w-1.5 h-1.5 rounded-full bg-success" />
                 <span>RelayPOS Cloud</span>
               </span>
               <span className="text-primary-soft-foreground font-bold">
@@ -762,7 +773,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
               return (
                 <div key={section.title || sIdx} className="space-y-1">
                   {!isCollapsed ? (
-                    <div className="px-3 py-1 text-[10px] font-bold tracking-wider text-muted-dark uppercase">
+                    <div className="px-3 py-1 text-[11px] font-semibold text-muted-dark">
                       <span>{section.title}</span>
                     </div>
                   ) : (
@@ -777,10 +788,10 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                       <Link
                         key={item.name}
                         to={item.path}
-                        className={`flex items-center transition-all duration-150 tap-tactile rounded-full ${
+                        className={`flex items-center transition-all duration-150 tap-tactile rounded-lg ${
                           isCollapsed
-                            ? 'w-12 h-12 mx-auto justify-center p-0'
-                            : 'w-full min-h-[44px] justify-between px-3.5 py-2 text-xs'
+                            ? 'w-11 h-11 mx-auto justify-center p-0'
+                            : 'w-full min-h-[42px] justify-between px-3 py-2 text-xs'
                         } ${isActive ? activeClass : inactiveClass}`}
                         title={isCollapsed ? item.name : ''}
                       >
@@ -792,7 +803,12 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                               <Icon size={18} strokeWidth={1.75} className="shrink-0" />
                               <span className="truncate">{item.name}</span>
                             </span>
-                            {isActive && <span className="w-1.5 h-1.5 rounded-full bg-[#93C5FD] shrink-0" />}
+                            {isActive && (
+                              <span className="inline-flex items-center gap-1 shrink-0">
+                                <span className="w-2.5 h-1 rounded-full bg-primary-foreground/85" />
+                                <span className="w-1 h-1 rounded-full bg-primary-foreground/85" />
+                              </span>
+                            )}
                           </>
                         )}
                       </Link>
@@ -810,8 +826,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
             type="button"
             onClick={toggleSurfaceMode}
             title={resolvedMode === 'dark' ? 'Beralih ke Mode Terang (Light)' : 'Beralih ke Mode Gelap (Carbon D1)'}
-            className={`flex items-center rounded-full text-xs font-semibold text-muted hover:text-foreground bg-subsurface hover:bg-surface-hover border border-border transition-all active:scale-[0.98] cursor-pointer ${
-              isCollapsed ? 'w-11 h-11 mx-auto justify-center p-0' : 'w-full min-h-[40px] justify-between px-3.5 py-2'
+            className={`flex items-center rounded-lg text-xs font-semibold text-muted hover:text-foreground bg-subsurface hover:bg-surface-hover border border-border transition-all active:scale-[0.98] cursor-pointer ${
+              isCollapsed ? 'w-11 h-11 mx-auto justify-center p-0' : 'w-full min-h-[40px] justify-between px-3 py-2'
             }`}
           >
             <span className="flex items-center gap-2.5">
@@ -819,7 +835,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
               {!isCollapsed && <span>{resolvedMode === 'dark' ? 'Mode Terang' : 'Mode Gelap'}</span>}
             </span>
             {!isCollapsed && (
-              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-surface border border-border text-muted">
+              <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-surface border border-border text-muted">
                 {resolvedMode === 'dark' ? 'D1' : 'Light'}
               </span>
             )}
@@ -828,8 +844,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           <Link
             to="/panduan"
             title={isCollapsed ? 'Panduan Pengguna (User Manual)' : ''}
-            className={`flex items-center rounded-full text-xs font-semibold text-primary-soft-foreground bg-primary-soft hover:opacity-90 border border-primary/20 transition-all active:scale-[0.98] ${
-              isCollapsed ? 'w-11 h-11 mx-auto justify-center p-0' : 'w-full min-h-[40px] gap-2.5 px-3.5 py-2'
+            className={`flex items-center rounded-lg text-xs font-semibold text-primary-soft-foreground bg-primary-soft hover:opacity-90 border border-primary/20 transition-all active:scale-[0.98] ${
+              isCollapsed ? 'w-11 h-11 mx-auto justify-center p-0' : 'w-full min-h-[40px] gap-2.5 px-3 py-2'
             }`}
           >
             <BookOpen size={16} strokeWidth={1.75} className="shrink-0" />
@@ -840,8 +856,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
             type="button"
             onClick={() => setShowFeedbackModal(true)}
             title={isCollapsed ? 'Beri Masukan Beta' : ''}
-            className={`flex items-center rounded-full text-xs font-semibold text-warning bg-warning-bg hover:opacity-90 border border-warning/25 transition-all active:scale-[0.98] cursor-pointer ${
-              isCollapsed ? 'w-11 h-11 mx-auto justify-center p-0' : 'w-full min-h-[40px] gap-2.5 px-3.5 py-2'
+            className={`flex items-center rounded-lg text-xs font-semibold text-warning bg-warning-bg hover:opacity-90 border border-warning/25 transition-all active:scale-[0.98] cursor-pointer ${
+              isCollapsed ? 'w-11 h-11 mx-auto justify-center p-0' : 'w-full min-h-[40px] gap-2.5 px-3 py-2'
             }`}
           >
             <MessageSquarePlus size={16} strokeWidth={1.75} className="shrink-0" />

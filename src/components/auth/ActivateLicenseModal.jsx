@@ -8,7 +8,6 @@ import {
   X, 
   CheckCircle2, 
   AlertCircle,
-  Sparkles,
   ShieldCheck
 } from 'lucide-react'
 
@@ -54,7 +53,7 @@ export default function ActivateLicenseModal({ isOpen, onClose }) {
   })
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
       <div className="w-full max-w-md bg-surface border border-border rounded-2xl p-6 shadow-xl relative text-left text-foreground">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-border">
@@ -127,7 +126,7 @@ export default function ActivateLicenseModal({ isOpen, onClose }) {
               disabled={isSubmitting || !serialKey.trim()}
               className="flex-1 min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-3 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
             >
-              <Sparkles size={13} />
+              <KeyRound size={13} />
               <span>{isSubmitting ? 'Memproses...' : 'Terapkan Kunci'}</span>
             </button>
           </div>

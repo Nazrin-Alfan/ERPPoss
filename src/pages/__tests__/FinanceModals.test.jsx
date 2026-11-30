@@ -63,9 +63,9 @@ vi.mock('../../context/AuthContext', () => ({
 describe('Finance Modals & Real-time Balance Safeguards', () => {
   it('TC_FM_01: Renders Finance page with quick action buttons including Tarik Prive Owner', () => {
     const html = renderToString(React.createElement(Finance))
-    expect(html).toContain('+ Pemasukan')
-    expect(html).toContain('+ Pengeluaran')
-    expect(html).toContain('⇄ Pindah Saldo')
+    expect(html).toContain('Pemasukan')
+    expect(html).toContain('Pengeluaran')
+    expect(html).toContain('Pindah Saldo')
     expect(html).toContain('Tarik Prive Owner')
   })
 

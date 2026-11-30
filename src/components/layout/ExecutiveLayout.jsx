@@ -32,7 +32,7 @@ export default function ExecutiveLayout({ children }) {
   return (
     <div className="min-h-screen bg-canvas text-foreground flex flex-col selection:bg-primary selection:text-primary-foreground">
       {/* Top Bar Mandiri Khusus Executive Portal HQ (60px) */}
-      <header className="sticky top-0 z-40 min-h-[60px] bg-surface/95 backdrop-blur-sm border-b border-border px-4 sm:px-8 py-2.5 flex items-center justify-between">
+      <header className="sticky top-0 z-40 min-h-[60px] bg-surface/95 border-b border-border px-4 sm:px-8 py-2.5 flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0">
           <RelayLogo size="md" />
           <div className="min-w-0">

@@ -11,6 +11,44 @@ export const STAMP_TARGET_DEFAULT = 5
 const normalizePlate = (plate = '') => String(plate).trim().toUpperCase().replace(/\s+/g, '')
 const redemptionQueues = new Map()
 
+function buildPlateLookupCandidates(plateQuery = '') {
+  const singleSpaced = String(plateQuery || '').trim().toUpperCase().replace(/\s+/g, ' ')
+  const compact = singleSpaced.replace(/\s+/g, '')
+  const candidates = new Set()
+  if (compact) candidates.add(compact)
+  if (singleSpaced) candidates.add(singleSpaced)
+  const plateMatch = compact.match(/^([A-Z]{1,2})(\d{1,4})([A-Z]{1,3})$/)
+  if (plateMatch) {
+    candidates.add(`${plateMatch[1]} ${plateMatch[2]} ${plateMatch[3]}`)
+  }
+  return Array.from(candidates)
+}
+
+async function fetchAllTenantRows(db, table, tenantId, pageSize = 1000) {
+  const probe = db.from(table).select('*').eq('tenant_id', tenantId)
+  if (typeof probe?.range !== 'function') {
+    const { data, error } = await probe
+    if (error) throw error
+    return Array.isArray(data) ? data : []
+  }
+
+  const allRows = []
+  let from = 0
+  while (true) {
+    const { data, error } = await db
+      .from(table)
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .range(from, from + pageSize - 1)
+    if (error) throw error
+    if (!Array.isArray(data) || data.length === 0) break
+    allRows.push(...data)
+    if (data.length < pageSize) break
+    from += pageSize
+  }
+  return allRows
+}
+
 // All local client wrappers share the same in-memory database. Serialize the
 // read/check/write across those wrappers, not merely across one UI component.
 async function serializeLocalRedemption(key, work) {
@@ -406,36 +444,21 @@ export function compileWhatsAppTemplate(templateStr = '', variables = {}) {
 export async function aggregateCustomerCRMData(db, tenantId = DEFAULT_TENANT_ID, referenceDate = new Date()) {
   if (!db) return []
 
-  // 1. Fetch carwash transactions
-  const { data: carwashRecords = [] } = await db
-    .from('carwash')
-    .select('*')
-    .eq('tenant_id', tenantId)
-
-  // 2. Fetch Struk transactions (for Cafe & cross-selling)
-  const { data: strukRecords = [] } = await db
-    .from('struk')
-    .select('*')
-    .eq('tenant_id', tenantId)
-
-  // 3. Fetch custom customer profile notes & preference records
-  const { data: crmCustomers = [] } = await db
-    .from('crm_customers')
-    .select('*')
-    .eq('tenant_id', tenantId)
-
-  // 4. Fetch reward redemption logs
-  const { data: loyaltyLogs = [] } = await db
-    .from('crm_loyalty_logs')
-    .select('*')
-    .eq('tenant_id', tenantId)
+  const [carwashRecords, strukRecords, crmCustomers, loyaltyLogs] = await Promise.all([
+    fetchAllTenantRows(db, 'carwash', tenantId),
+    fetchAllTenantRows(db, 'struk', tenantId),
+    fetchAllTenantRows(db, 'crm_customers', tenantId),
+    fetchAllTenantRows(db, 'crm_loyalty_logs', tenantId)
+  ])
 
   const crmProfileMap = new Map()
   ;(crmCustomers || []).forEach(c => {
-    if (c.plat) crmProfileMap.set(c.plat.trim().toUpperCase(), c)
+    const key = normalizePlate(c.plat)
+    if (key) crmProfileMap.set(key, c)
   })
 
   const customerMap = {}
+  const normalizedCarwashPlates = new Set()
 
   // Process Carwash visits
   ;(carwashRecords || []).forEach(cw => {
@@ -443,6 +466,8 @@ export async function aggregateCustomerCRMData(db, tenantId = DEFAULT_TENANT_ID,
     const rawPlat = cw.plat_nomor || cw.plat || ''
     if (!rawPlat || !rawPlat.trim()) return
     const plat = rawPlat.trim().toUpperCase().replace(/\s+/g, ' ')
+    const normPlat = normalizePlate(plat)
+    if (normPlat) normalizedCarwashPlates.add(normPlat)
 
     if (!customerMap[plat]) {
       customerMap[plat] = {
@@ -513,13 +538,39 @@ export async function aggregateCustomerCRMData(db, tenantId = DEFAULT_TENANT_ID,
     }
   })
 
+  // Include standalone migrated / saved crm_customers that have no carwash transactions yet
+  ;(crmCustomers || []).forEach(c => {
+    const normPlat = normalizePlate(c.plat)
+    if (!normPlat || normalizedCarwashPlates.has(normPlat)) return
+    const displayPlat = String(c.plat || '').trim().toUpperCase().replace(/\s+/g, ' ')
+    if (!displayPlat || customerMap[displayPlat]) return
+
+    customerMap[displayPlat] = {
+      plat: displayPlat,
+      nama: c.nama_pelanggan || c.nama || displayPlat,
+      model: c.model_kendaraan || c.model || 'Mobil',
+      noTelepon: c.no_whatsapp || c.no_telepon || '-',
+      totalVisits: 0,
+      rewardEligibleVisits: 0,
+      carwashSpent: 0,
+      cafeSpent: 0,
+      totalSpent: 0,
+      firstVisit: c.created_at || null,
+      lastVisit: c.updated_at || c.created_at || null,
+      favoritePackageMap: {},
+      visitsHistory: [],
+      catatanKhusus: c.catatan_khusus || '',
+      isStandaloneCrmProfile: true
+    }
+  })
+
   // Fetch tenant custom loyalty program settings
   const loyaltyProgram = await getLoyaltyProgramSettings(db, tenantId)
 
   // Finalize enrichment with RFM, Loyalty, and Saved Profiles
   return Object.values(customerMap).map(cust => {
     // Determine favorite package
-    let favPkg = 'PAKET CUCI BIASA'
+    let favPkg = cust.totalVisits === 0 ? '-' : 'PAKET CUCI BIASA'
     let maxCount = 0
     Object.entries(cust.favoritePackageMap).forEach(([pkg, count]) => {
       if (count > maxCount) {
@@ -529,10 +580,12 @@ export async function aggregateCustomerCRMData(db, tenantId = DEFAULT_TENANT_ID,
     })
 
     // Attach saved profile notes if present
-    const profile = crmProfileMap.get(cust.plat)
+    const profile = crmProfileMap.get(normalizePlate(cust.plat))
     if (profile) {
-      if (profile.nama) cust.nama = profile.nama
+      const profileName = profile.nama_pelanggan || profile.nama
+      if (profileName) cust.nama = profileName
       if (profile.no_whatsapp) cust.noTelepon = profile.no_whatsapp
+      if (profile.model_kendaraan && (!cust.model || cust.model === 'Mobil')) cust.model = profile.model_kendaraan
       if (profile.catatan_khusus) cust.catatanKhusus = profile.catatan_khusus
     }
 
@@ -728,26 +781,21 @@ export async function lookupCustomerByPlate(db, tenantId = DEFAULT_TENANT_ID, pl
   if (!db || !plateQuery || !plateQuery.trim()) return null
   const cleanQuery = plateQuery.trim().toUpperCase()
   const rawClean = cleanQuery.replace(/\s+/g, '')
+  const plateCandidates = buildPlateLookupCandidates(plateQuery)
 
   // 1. Fetch loyalty program settings for this tenant
   const settings = await getLoyaltyProgramSettings(db, tenantId)
 
-  // 2. Fetch carwash visits matching plate
-  const { data: cwData = [] } = await db
-    .from('carwash')
-    .select('*')
-    .eq('tenant_id', tenantId)
+  // 2. Fetch carwash visits & struk records (paginated to bypass 1,000-row cap)
+  const [cwData, strukData] = await Promise.all([
+    fetchAllTenantRows(db, 'carwash', tenantId),
+    fetchAllTenantRows(db, 'struk', tenantId)
+  ])
 
   const matchingCwCandidates = (cwData || []).filter(cw => {
     const rawPlat = (cw.plat_nomor || cw.plat || '').trim().toUpperCase()
     return rawPlat === cleanQuery || rawPlat.replace(/\s+/g, '') === rawClean
   })
-
-  // 3. Fetch Struk records for cafe spend correlation
-  const { data: strukData = [] } = await db
-    .from('struk')
-    .select('*')
-    .eq('tenant_id', tenantId)
 
   const matchingStruk = (strukData || []).filter(s => {
     const cust = (s.nama_pelanggan || '').trim().toUpperCase()
@@ -757,11 +805,30 @@ export async function lookupCustomerByPlate(db, tenantId = DEFAULT_TENANT_ID, pl
   const matchingCw = matchingCwCandidates
   const rewardEligibleVisits = matchingCwCandidates.filter(cw => qualifyingVisit(cw, strukData || [])).length
 
-  // 4. Fetch CRM customer profile
-  const { data: crmData = [] } = await db
-    .from('crm_customers')
-    .select('*')
-    .eq('tenant_id', tenantId)
+  // 4. Targeted lookup in crm_customers so >1,000 customers are always reachable
+  let crmData = []
+  const crmProbe = db.from('crm_customers').select('*').eq('tenant_id', tenantId)
+  if (typeof crmProbe?.in === 'function' && plateCandidates.length > 0) {
+    const { data, error } = await db
+      .from('crm_customers')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .in('plat', plateCandidates)
+    if (!error && Array.isArray(data)) crmData = data
+  }
+  if (crmData.length === 0 && typeof crmProbe?.ilike === 'function' && rawClean.length >= 3) {
+    const fuzzyPattern = rawClean.split('').join('%')
+    const { data, error } = await db
+      .from('crm_customers')
+      .select('*')
+      .eq('tenant_id', tenantId)
+      .ilike('plat', fuzzyPattern)
+      .limit(10)
+    if (!error && Array.isArray(data)) crmData = data
+  }
+  if (crmData.length === 0 && typeof crmProbe?.in !== 'function' && typeof crmProbe?.ilike !== 'function') {
+    crmData = await fetchAllTenantRows(db, 'crm_customers', tenantId)
+  }
 
   const profile = (crmData || []).find(c => {
     const p = (c.plat || '').trim().toUpperCase()
@@ -811,11 +878,12 @@ export async function lookupCustomerByPlate(db, tenantId = DEFAULT_TENANT_ID, pl
     now: new Date()
   })
 
+  const loyaltyLogsData = await fetchAllTenantRows(db, 'crm_loyalty_logs', tenantId)
   const loyalty = calculateLoyaltyStamps(
     rewardEligibleVisits,
     settings.target_stamps,
     settings.reward_title,
-    redemptionCount((await db.from('crm_loyalty_logs').select('*').eq('tenant_id', tenantId)).data || [], cleanQuery)
+    redemptionCount(loyaltyLogsData || [], cleanQuery)
   )
 
   return {

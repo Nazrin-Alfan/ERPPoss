@@ -15,7 +15,6 @@ import {
   RotateCcw,
   Copy,
   Check,
-  Sparkles,
   ExternalLink,
   Users,
   Store,
@@ -30,6 +29,7 @@ import {
 } from '../utils/superAdminHelpers'
 import { evaluateLicenseStatus } from '../utils/licenseHelpers'
 import { DEVELOPER_CONFIG } from '../constants/erpConfig'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 
 const SuperAdmin = () => {
   const [loading, setLoading] = useState(true)
@@ -48,6 +48,7 @@ const SuperAdmin = () => {
   const [deleteConfirmInput, setDeleteConfirmInput] = useState('')
   const [tenantToPurge, setTenantToPurge] = useState(null)
   const [purgeConfirmInput, setPurgeConfirmInput] = useState('')
+  const [alertDialog, setAlertDialog] = useState(null)
 
   // Form State New Tenant
   const [tenantForm, setTenantForm] = useState({
@@ -276,7 +277,10 @@ const SuperAdmin = () => {
     const enteredName = (purgeConfirmInput || '').trim().toLowerCase()
 
     if (enteredName !== expectedName) {
-      alert(`Konfirmasi nama tidak cocok. Masukkan nama "${tenantToPurge.nama}".`)
+      setAlertDialog({
+        title: 'Konfirmasi Nama Tidak Cocok',
+        description: `Masukkan nama outlet "${tenantToPurge.nama}" secara tepat untuk melanjutkan.`
+      })
       return
     }
 
@@ -301,7 +305,10 @@ const SuperAdmin = () => {
   // Handler Hapus Tenant Permanen (Buka Modal)
   const handleOpenDeleteModal = (tenant) => {
     if (tenant.id === 'tenant_jb_enterprise') {
-      alert('Tenant Utama Sistem (tenant_jb_enterprise) dilindungi dan tidak dapat dihapus.')
+      setAlertDialog({
+        title: 'Tenant Sistem Dilindungi',
+        description: 'Tenant Utama Sistem (tenant_jb_enterprise) dilindungi dan tidak dapat dihapus.'
+      })
       return
     }
     setTenantToDelete(tenant)
@@ -315,7 +322,10 @@ const SuperAdmin = () => {
     const enteredName = (deleteConfirmInput || '').trim().toLowerCase()
 
     if (enteredName !== expectedName) {
-      alert(`Konfirmasi nama tidak cocok. Masukkan nama "${tenantToDelete.nama}".`)
+      setAlertDialog({
+        title: 'Konfirmasi Nama Tidak Cocok',
+        description: `Masukkan nama outlet "${tenantToDelete.nama}" secara tepat untuk melanjutkan.`
+      })
       return
     }
 
@@ -408,7 +418,7 @@ const SuperAdmin = () => {
         <div className="bg-surface border border-border shadow-sm p-5 rounded-2xl border-success/30 bg-success-bg space-y-3 animate-fade-in">
           <div className="flex justify-between items-start">
             <div className="flex items-center gap-2 text-success font-bold text-xs uppercase">
-              <Sparkles size={16} />
+              <CheckCircle size={16} />
               <span>Serial Key Lisensi Berhasil Diterbitkan</span>
             </div>
             <button
@@ -625,7 +635,7 @@ const SuperAdmin = () => {
 
       {/* MODAL: Tambah Tenant Baru Bersih */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
           <div className="bg-surface border border-border shadow-sm w-full max-w-lg p-6 rounded-2xl my-8 shadow-2xl">
             <div className="flex justify-between items-center pb-4 border-b border-border">
               <div className="flex items-center gap-2">
@@ -739,7 +749,7 @@ const SuperAdmin = () => {
 
       {/* MODAL: Generate Serial Key Tambahan */}
       {showKeyModal && selectedTenantForKey && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
           <div className="bg-surface border border-border shadow-sm w-full max-w-md p-6 rounded-2xl shadow-2xl relative max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex justify-between items-center pb-4 border-b border-border">
               <div className="flex items-center gap-2">
@@ -797,7 +807,7 @@ const SuperAdmin = () => {
 
       {/* MODAL: Konfirmasi Hapus Tenant Permanen */}
       {tenantToDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] animate-fade-in">
           <div className="bg-surface border border-border shadow-sm w-full max-w-md p-6 rounded-2xl border-destructive/30 shadow-2xl">
             <div className="flex items-center gap-2.5 text-destructive pb-3 border-b border-border">
               <div className="p-2 rounded-xl bg-destructive-bg border border-destructive/30">
@@ -864,7 +874,7 @@ const SuperAdmin = () => {
 
       {/* MODAL: Konfirmasi Reset / Purge Transaksi Toko */}
       {tenantToPurge && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] animate-fade-in">
           <div className="bg-surface border border-border shadow-sm w-full max-w-md p-6 rounded-2xl border-primary/30 shadow-2xl">
             <div className="flex items-center gap-2.5 text-primary pb-3 border-b border-border">
               <div className="p-2 rounded-xl bg-primary-soft border border-primary/30">
@@ -928,6 +938,15 @@ const SuperAdmin = () => {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(alertDialog)}
+        onOpenChange={(open) => { if (!open) setAlertDialog(null) }}
+        title={alertDialog?.title}
+        description={alertDialog?.description}
+        confirmLabel="Mengerti"
+        mode="alert"
+        variant="primary"
+      />
     </div>
   )
 }

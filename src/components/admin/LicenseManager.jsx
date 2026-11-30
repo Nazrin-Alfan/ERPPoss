@@ -10,7 +10,6 @@ import {
   CheckCircle,
   Copy,
   Check,
-  Sparkles,
   HelpCircle,
   Send,
   Calendar
@@ -117,7 +116,7 @@ const LicenseManager = ({
           {/* Card Rincian Lisensi */}
           <div className="bg-surface border border-border shadow-sm p-5 rounded-2xl space-y-4">
             <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Sparkles size={16} className="text-warning" />
+              <Key size={16} className="text-warning" />
               Paket Lisensi Berjalan
             </h4>
 

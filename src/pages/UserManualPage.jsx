@@ -213,7 +213,7 @@ const UserManualPage = () => {
   return (
     <div className="min-h-screen bg-canvas text-foreground">
       {/* Topbar Publik (Tersembunyi saat print) */}
-      <header className="sticky top-0 z-40 h-16 bg-surface/95 backdrop-blur-md border-b border-border print:hidden">
+      <header className="sticky top-0 z-40 h-16 bg-surface/95 border-b border-border print:hidden">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link

@@ -85,6 +85,10 @@ export const posService = {
       return new PosCheckoutError('Akses transaksi lintas tenant ditolak.', 'TENANT_FORBIDDEN', { raw: rawMsg })
     }
 
+    if (rawMsg.includes('VOID_FORBIDDEN')) {
+      return new PosCheckoutError('Pembatalan (VOID) struk yang sudah lunas memerlukan izin Admin atau Owner.', 'VOID_FORBIDDEN', { raw: rawMsg })
+    }
+
     if (rawMsg.includes('BRANCH_FORBIDDEN')) {
       return new PosCheckoutError('Anda tidak memiliki akses transaksi ke cabang ini.', 'BRANCH_FORBIDDEN', { raw: rawMsg })
     }

@@ -10,7 +10,7 @@ import LicenseExpiredLockout from './components/auth/LicenseExpiredLockout'
 import ActivateLicenseModal from './components/auth/ActivateLicenseModal'
 import { ShieldAlert } from 'lucide-react'
 import { BUSINESS_TYPES, getTenantFeatures } from './utils/businessCapabilities'
-import { ROLES, ROLE_PERMISSIONS, getRoleLandingRoute } from './constants/roles'
+import { ROLES, ROLE_PERMISSIONS, getRoleLandingRoute, hasAnyPermission } from './constants/roles'
 import { api } from './services/apiAdapter'
 
 import Login from './pages/Login'
@@ -55,7 +55,7 @@ const PageLoader = () => (
 )
 
 // Komponen Proteksi Rute berdasarkan Login, Peran, Lisensi Tenant & Kapabilitas Fitur
-const ProtectedRoute = ({ children, allowedRoles = null, ownerOnly = false, requiredFeature = null, allowedBusinessTypes = null }) => {
+const ProtectedRoute = ({ children, allowedRoles = null, requiredPermission = null, ownerOnly = false, requiredFeature = null, allowedBusinessTypes = null }) => {
   const { user, profile, activeTenant, loading, licenseStatus, userTenants } = useAuth()
 
   if (loading) {
@@ -74,11 +74,13 @@ const ProtectedRoute = ({ children, allowedRoles = null, ownerOnly = false, requ
 
   // Selesaikan role pengguna murni dari tabel profile (atau mock user di mode lokal)
   const role = profile?.role || (!api.isCloud ? user?.role : null) || ROLES.KASIR
+  const roleOverrides = activeTenant?.role_overrides || null
   const isSuperAdmin = role === ROLES.SUPER_ADMIN || profile?.is_super_admin
   const features = getTenantFeatures(activeTenant?.business_type)
   const defaultLanding = getRoleLandingRoute(role, {
     tenantCount: userTenants?.length || 1,
-    hasQueue: Boolean(features.hasQueue)
+    hasQueue: Boolean(features.hasQueue),
+    roleOverrides
   })
 
   // GLOBAL LICENSE GUARD / PAYWALL LOCKOUT
@@ -87,8 +89,13 @@ const ProtectedRoute = ({ children, allowedRoles = null, ownerOnly = false, requ
     return <LicenseExpiredLockout />
   }
 
-  // Jika rute menetapkan allowedRoles, verifikasi apakah user memiliki salah satu peran tersebut
-  if (allowedRoles && Array.isArray(allowedRoles) && !allowedRoles.includes(role)) {
+  // Evaluasi izin dinamis berbasis preset role + override tenant (dengan batas keras)
+  if (requiredPermission) {
+    const keys = Array.isArray(requiredPermission) ? requiredPermission : [requiredPermission]
+    if (!hasAnyPermission(role, keys, roleOverrides)) {
+      return <Navigate to={defaultLanding} replace />
+    }
+  } else if (allowedRoles && Array.isArray(allowedRoles) && !allowedRoles.includes(role)) {
     return <Navigate to={defaultLanding} replace />
   }
 
@@ -135,25 +142,27 @@ const RootDispatcher = () => {
   const features = getTenantFeatures(activeTenant?.business_type)
   const landingRoute = getRoleLandingRoute(role, {
     tenantCount: userTenants?.length || 1,
-    hasQueue: Boolean(features.hasQueue)
+    hasQueue: Boolean(features.hasQueue),
+    roleOverrides: activeTenant?.role_overrides || null
   })
 
   return <Navigate to={landingRoute} replace />
 }
 
 export const AppContent = () => {
-  const { user, loading, profile, licenseStatus } = useAuth()
+  const { user, loading, profile, licenseStatus, activeTenant, userTenants } = useAuth()
   const location = useLocation()
   const themeCtx = useAppTheme() || {}
-  const resolvedMode = themeCtx.resolvedMode || 'dark'
+  const resolvedMode = themeCtx.resolvedMode || 'light'
   const setRoutePath = themeCtx.setRoutePath
+  const setActiveUserId = themeCtx.setActiveUserId
   const [showActivateModal, setShowActivateModal] = useState(false)
   const isSuperAdmin = profile?.role === ROLES.SUPER_ADMIN || profile?.is_super_admin
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     if (typeof window !== 'undefined') {
       const saved = window.localStorage.getItem('relaypos_sidebar_collapsed')
       if (saved !== null) return saved === 'true'
-      return window.innerWidth < 1024
+      return window.innerWidth < 1280
     }
     return false
   })
@@ -162,6 +171,10 @@ export const AppContent = () => {
   useEffect(() => {
     setRoutePath?.(location.pathname)
   }, [location.pathname, setRoutePath])
+
+  useEffect(() => {
+    setActiveUserId?.(user?.id ?? null)
+  }, [user?.id, setActiveUserId])
 
   useEffect(() => {
     let timer
@@ -287,7 +300,7 @@ export const AppContent = () => {
           </>
         )}
 
-        <div className={`relative flex-1 min-h-0 ${showSidebar ? 'pb-20 md:pb-0' : ''}`}>
+        <div className={`relative flex-1 md:min-h-0 ${showSidebar ? 'pb-24 md:pb-0' : ''}`}>
           <ErrorBoundary>
             <Suspense fallback={<PageLoader />}>
               <Routes>
@@ -305,21 +318,21 @@ export const AppContent = () => {
               {/* Rute Root Aplikasi: Smart Landing Dispatcher Berdasarkan Peran */}
               <Route path="/" element={<RootDispatcher />} />
 
-              {/* Rute Dashboard Executive Cabang Terpilih (Owner & Super Admin) */}
+              {/* Rute Dashboard Executive Cabang Terpilih (Owner, Admin Pusat, & Admin Cabang) */}
               <Route 
                 path="/dashboard" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_VIEW_EXECUTIVE_DASHBOARD}>
+                  <ProtectedRoute requiredPermission="CAN_VIEW_EXECUTIVE_DASHBOARD">
                     <Dashboard />
                   </ProtectedRoute>
                 } 
               />
 
-              {/* Rute Workspace Khusus AI Data Studio & Canvas (Owner & Super Admin) */}
+              {/* Rute Workspace Khusus AI Data Studio & Canvas */}
               <Route
                 path="/ai-studio"
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_VIEW_EXECUTIVE_DASHBOARD}>
+                  <ProtectedRoute requiredPermission="CAN_VIEW_EXECUTIVE_DASHBOARD">
                     <AIStudio />
                   </ProtectedRoute>
                 }
@@ -329,7 +342,7 @@ export const AppContent = () => {
               <Route 
                 path="/konsolidasi" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_VIEW_CONSOLIDATION}>
+                  <ProtectedRoute requiredPermission="CAN_VIEW_CONSOLIDATION">
                     <ExecutiveLayout>
                       <Konsolidasi />
                     </ExecutiveLayout>
@@ -337,71 +350,71 @@ export const AppContent = () => {
                 } 
               />
 
-              {/* Rute POS (Owner, Admin, & Kasir) */}
+              {/* Rute POS */}
               <Route 
                 path="/pos" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_ACCESS_POS}>
+                  <ProtectedRoute requiredPermission="CAN_ACCESS_POS">
                     <CafePOS />
                   </ProtectedRoute>
                 } 
               />
 
-              {/* Rute Antrean Carwash (Owner, Admin, & Kasir - Khusus Carwash & Hybrid) */}
+              {/* Rute Antrean Carwash (Khusus Carwash & Hybrid) */}
               <Route 
                 path="/queue" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_ACCESS_QUEUE} requiredFeature="hasQueue">
+                  <ProtectedRoute requiredPermission="CAN_ACCESS_QUEUE" requiredFeature="hasQueue">
                     <CarwashQueue />
                   </ProtectedRoute>
                 } 
               />
 
-              {/* Rute Keuangan Operasional (Owner & Admin) */}
+              {/* Rute Keuangan Operasional */}
               <Route 
                 path="/finance" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_VIEW_FINANCE}>
+                  <ProtectedRoute requiredPermission="CAN_VIEW_FINANCE">
                     <Finance />
                   </ProtectedRoute>
                 } 
               />
 
-              {/* Rute Laporan Akuntansi Resmi SAK EMKM (Owner Only) */}
+              {/* Rute Laporan Akuntansi Resmi SAK EMKM */}
               <Route 
                 path="/reports" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_VIEW_REPORTS}>
+                  <ProtectedRoute requiredPermission="CAN_VIEW_REPORTS">
                     <Reports />
                   </ProtectedRoute>
                 } 
               />
 
-              {/* Rute CRM & Pelanggan (Owner & Admin - Khusus Kendaraan: Carwash & Hybrid) */}
+              {/* Rute CRM & Pelanggan (Khusus Kendaraan: Carwash & Hybrid) */}
               <Route 
                 path="/crm" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_ACCESS_CRM} requiredFeature="hasCRM">
+                  <ProtectedRoute requiredPermission="CAN_ACCESS_CRM" requiredFeature="hasCRM">
                     <CRM />
                   </ProtectedRoute>
                 } 
               />
 
-              {/* Rute Kelola Karyawan & Gaji (Owner & Admin) */}
+              {/* Rute Kelola Karyawan & Gaji */}
               <Route 
                 path="/karyawan" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_MANAGE_STAFF}>
+                  <ProtectedRoute requiredPermission="CAN_MANAGE_STAFF">
                     <Karyawan />
                   </ProtectedRoute>
                 } 
               />
 
-              {/* Rute Kelola Master Admin & Sistem (Owner Only) */}
+              {/* Rute Kelola Master Admin, Katalog & Pengaturan Sistem */}
               <Route 
                 path="/admin" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_MANAGE_STORE_SETTINGS}>
+                  <ProtectedRoute requiredPermission={['CAN_MANAGE_STORE_SETTINGS', 'CAN_MANAGE_CATALOG']}>
                     <Admin />
                   </ProtectedRoute>
                 } 
@@ -413,7 +426,7 @@ export const AppContent = () => {
                   <Route 
                     path="/founder" 
                     element={
-                      <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_MANAGE_TENANTS}>
+                      <ProtectedRoute requiredPermission="CAN_MANAGE_TENANTS">
                         <FounderLayout>
                           <Founder />
                         </FounderLayout>
@@ -424,7 +437,7 @@ export const AppContent = () => {
                   <Route 
                     path="/super-admin" 
                     element={
-                      <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_MANAGE_TENANTS}>
+                      <ProtectedRoute requiredPermission="CAN_MANAGE_TENANTS">
                         <Navigate to="/founder" replace />
                       </ProtectedRoute>
                     } 
@@ -433,7 +446,7 @@ export const AppContent = () => {
                   <Route 
                     path="/database" 
                     element={
-                      <ProtectedRoute allowedRoles={[ROLES.SUPER_ADMIN]}>
+                      <ProtectedRoute requiredPermission="CAN_MANAGE_TENANTS">
                         <Database />
                       </ProtectedRoute>
                     } 
@@ -445,7 +458,7 @@ export const AppContent = () => {
               <Route 
                 path="/gudang" 
                 element={
-                  <ProtectedRoute allowedRoles={ROLE_PERMISSIONS.CAN_VIEW_INVENTORY_STOCK}>
+                  <ProtectedRoute requiredPermission="CAN_VIEW_INVENTORY_STOCK">
                     <Gudang />
                   </ProtectedRoute>
                 } 
@@ -458,7 +471,20 @@ export const AppContent = () => {
               {/* Rute Catch-All */}
               <Route 
                 path="*" 
-                element={<Navigate to={user ? (profile?.role === ROLES.OWNER ? '/' : '/pos') : '/login'} replace />} 
+                element={
+                  <Navigate
+                    to={
+                      user
+                        ? getRoleLandingRoute(profile?.role || ROLES.KASIR, {
+                            tenantCount: userTenants?.length || 1,
+                            hasQueue: Boolean(getTenantFeatures(activeTenant?.business_type).hasQueue),
+                            roleOverrides: activeTenant?.role_overrides || null
+                          })
+                        : '/login'
+                    }
+                    replace
+                  />
+                } 
               />
             </Routes>
           </Suspense>

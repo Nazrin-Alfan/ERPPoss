@@ -1,4 +1,5 @@
 import { LedgerTable, OperationalTable } from '../ui/tables'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 import React, { useState, useEffect, useMemo } from 'react'
 import { supabase } from '../../supabaseClient'
 import { GeneralLedgerService } from '../../services/generalLedgerService'
@@ -42,6 +43,7 @@ export default function GeneralLedgerView({ tenantId }) {
   const [drilldownLedger, setDrilldownLedger] = useState(null)
   const [showTransModal, setShowTransModal] = useState(false)
   const [editingRow, setEditingRow] = useState(null)
+  const [pendingDeleteRow, setPendingDeleteRow] = useState(null)
   const [categoriesList, setCategoriesList] = useState([])
   const [transForm, setTransForm] = useState({
     tipe: 'Pengeluaran',
@@ -209,16 +211,22 @@ export default function GeneralLedgerView({ tenantId }) {
       setEditingRow(null)
       loadGlData()
     } catch (err) {
-      alert('Gagal menyimpan transaksi: ' + err.message)
+      setError('Gagal menyimpan transaksi: ' + err.message)
     }
   }
 
   const handleDeleteTransaction = (row) => {
-    if (!window.confirm(`Apakah Anda yakin ingin menghapus transaksi "${row.memo}"? Perubahan ini akan menghapus data di jurnal dan tabel operasional sumbernya.`)) {
+    setPendingDeleteRow(row)
+  }
+
+  const executeDeleteTransaction = () => {
+    const row = pendingDeleteRow
+    if (!row) return
+    const gl = supabase.localDb?.gl || supabase.erp?.gl
+    if (!gl) {
+      setPendingDeleteRow(null)
       return
     }
-    const gl = supabase.localDb?.gl || supabase.erp?.gl
-    if (!gl) return
 
     try {
       gl.deleteTransaction({
@@ -226,9 +234,11 @@ export default function GeneralLedgerView({ tenantId }) {
         source_id: row.source_id,
         tenant_id: tenantId,
       })
+      setPendingDeleteRow(null)
       loadGlData()
     } catch (err) {
-      alert('Gagal menghapus transaksi: ' + err.message)
+      setPendingDeleteRow(null)
+      setError('Gagal menghapus transaksi: ' + err.message)
     }
   }
 
@@ -797,7 +807,7 @@ export default function GeneralLedgerView({ tenantId }) {
       )}
       {/* MODAL 1: DRILLDOWN RINCIAN TRANSAKSI (CLICKABLE ROW) */}
       {showDrilldownModal && drilldownAccount && (
-        <div className="fixed inset-0 bg-subsurface backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-subsurface flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-4xl p-6 rounded-2xl shadow-2xl bg-subsurface text-foreground max-h-[90vh] flex flex-col justify-between">
             <div>
               <div className="flex justify-between items-start border-b border-border pb-4 mb-4">
@@ -941,7 +951,7 @@ export default function GeneralLedgerView({ tenantId }) {
 
       {/* MODAL 2: FORM CREATE / EDIT TRANSAKSI (TWO-WAY SYNC) */}
       {showTransModal && (
-        <div className="fixed inset-0 bg-subsurface backdrop-blur-sm flex items-center justify-center p-4 z-60 overflow-y-auto">
+        <div className="fixed inset-0 bg-subsurface flex items-center justify-center p-4 z-60 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-lg p-6 rounded-2xl shadow-2xl bg-subsurface text-foreground">
             <div className="flex justify-between items-center border-b border-border pb-3 mb-4">
               <h3 className="text-base font-bold text-foreground flex items-center gap-2">
@@ -1071,6 +1081,15 @@ export default function GeneralLedgerView({ tenantId }) {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteRow)}
+        onOpenChange={(open) => { if (!open) setPendingDeleteRow(null) }}
+        title="Hapus Transaksi Jurnal?"
+        description={pendingDeleteRow ? `Apakah Anda yakin ingin menghapus transaksi "${pendingDeleteRow.memo}"? Perubahan ini akan menghapus data di jurnal dan tabel operasional sumbernya.` : ''}
+        confirmLabel="Hapus Permanen"
+        variant="destructive"
+        onConfirm={executeDeleteTransaction}
+      />
     </div>
   )
 }

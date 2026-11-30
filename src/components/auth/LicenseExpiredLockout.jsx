@@ -11,8 +11,7 @@ import {
   Building2, 
   CheckCircle2, 
   AlertCircle,
-  Clock,
-  Sparkles
+  Clock
 } from 'lucide-react'
 
 export default function LicenseExpiredLockout() {
@@ -142,7 +141,7 @@ export default function LicenseExpiredLockout() {
                 disabled={isSubmitting || !serialKey.trim()}
                 className="w-full min-h-[44px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs transition-all active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
-                <Sparkles size={14} className="shrink-0" />
+                <KeyRound size={14} className="shrink-0" />
                 <span>{isSubmitting ? 'Memverifikasi Lisensi...' : 'Aktivasi & Buka Sistem'}</span>
               </button>
             </form>

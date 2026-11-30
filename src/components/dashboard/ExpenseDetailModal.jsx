@@ -161,7 +161,7 @@ export default function ExpenseDetailModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-xs animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 animate-fade-in">
       <div className="bg-surface border border-border rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-foreground">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-border flex items-center justify-between gap-3 bg-subsurface">

@@ -15,7 +15,6 @@ import {
   Phone, 
   AtSign, 
   Info, 
-  Sparkles,
   MessageSquare,
   Layers,
   ChevronRight,
@@ -50,6 +49,7 @@ import {
 } from '../../utils/bluetoothPrinter'
 import { supabase } from '../../supabaseClient'
 import { useAuth } from '../../context/AuthContext'
+import { ConfirmDialog } from '../ui/ConfirmDialog'
 
 export default function ReceiptCustomizer() {
   const { activeTenant } = useAuth()
@@ -65,6 +65,7 @@ export default function ReceiptCustomizer() {
   const [isTestPrinting, setIsTestPrinting] = useState(false)
   const [isBtTesting, setIsBtTesting] = useState(false)
   const [btTestStatus, setBtTestStatus] = useState(null) // { type: 'success' | 'error', text: string }
+  const [showResetConfirm, setShowResetConfirm] = useState(false)
 
   const btDiag = getBluetoothDiagnosticInfo()
   const hasBtSupport = btDiag.isSupported
@@ -106,14 +107,17 @@ export default function ReceiptCustomizer() {
     }, 3000)
   }
 
-  const handleReset = async () => {
-    if (window.confirm('Kembalikan seluruh template struk ke pengaturan awal standar sistem?')) {
-      setConfig(DEFAULT_RECEIPT_CONFIG)
-      saveReceiptConfig(DEFAULT_RECEIPT_CONFIG)
-      await persistToCloudTenant(DEFAULT_RECEIPT_CONFIG)
-      setSaveSuccess(true)
-      setTimeout(() => setSaveSuccess(false), 3000)
-    }
+  const handleReset = () => {
+    setShowResetConfirm(true)
+  }
+
+  const executeReset = async () => {
+    setConfig(DEFAULT_RECEIPT_CONFIG)
+    saveReceiptConfig(DEFAULT_RECEIPT_CONFIG)
+    await persistToCloudTenant(DEFAULT_RECEIPT_CONFIG)
+    setShowResetConfirm(false)
+    setSaveSuccess(true)
+    setTimeout(() => setSaveSuccess(false), 3000)
   }
 
   // Quick Preset Helper for Kalimat Penutup
@@ -789,7 +793,7 @@ export default function ReceiptCustomizer() {
                   Anda bebas menulis dan menyusun template pesan WA di atas sesuai gaya outlet, namun watermark RelayPOS tetap ditambahkan otomatis di paling bawah.
                 </p>
                 <div className="flex items-center gap-2 p-2.5 rounded-xl bg-surface border border-border text-xs font-mono text-primary">
-                  <Sparkles size={14} className="text-primary shrink-0" />
+                  <Receipt size={14} className="text-primary shrink-0" />
                   <span className="font-semibold">{PERMANENT_RELAYPOS_FOOTER}</span>
                 </div>
               </div>
@@ -976,7 +980,7 @@ export default function ReceiptCustomizer() {
                   Bagian ini dicetak permanen di paling bawah struk fisik dan bukti WhatsApp sebagai media verifikasi sistem cloud resmi dan pengiklan layanan RelayPOS.
                 </p>
                 <div className="flex items-center gap-2 p-2.5 rounded-xl bg-surface border border-border text-xs font-mono text-primary">
-                  <Sparkles size={14} className="text-primary shrink-0" />
+                  <Receipt size={14} className="text-primary shrink-0" />
                   <span className="font-semibold">{PERMANENT_RELAYPOS_FOOTER}</span>
                 </div>
               </div>
@@ -1449,7 +1453,7 @@ export default function ReceiptCustomizer() {
           )}
 
           <div className="p-3 rounded-xl bg-subsurface border border-border text-[11px] text-muted flex items-start gap-2">
-            <Sparkles size={14} className="text-primary shrink-0 mt-0.5" />
+            <Info size={14} className="text-primary shrink-0 mt-0.5" />
             <span>
               {previewChannel === 'WHATSAPP'
                 ? 'Pratinjau pesan WhatsApp diperbarui langsung sesuai isian Anda dengan watermark RelayPOS tetap tersemat.'
@@ -1585,6 +1589,15 @@ export default function ReceiptCustomizer() {
         </div>,
         document.body
       )}
+      <ConfirmDialog
+        open={showResetConfirm}
+        onOpenChange={setShowResetConfirm}
+        title="Reset Template Struk?"
+        description="Kembalikan seluruh template struk thermal & WhatsApp ke pengaturan awal standar sistem?"
+        confirmLabel="Ya, Reset Template"
+        variant="destructive"
+        onConfirm={executeReset}
+      />
     </div>
   )
 }

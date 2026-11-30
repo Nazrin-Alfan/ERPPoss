@@ -673,7 +673,7 @@ const DatabaseManager = () => {
       {/* Main Grid / Data Table */}
       <div className="bg-surface border border-border shadow-sm rounded-2xl overflow-hidden relative min-h-[300px]">
         {loading && (
-          <div className="absolute inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-xs flex items-center justify-center z-10">
+          <div className="absolute inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center z-10">
             <div className="w-8 h-8 border-4 border-primary/30 border-t-transparent rounded-full animate-spin"></div>
           </div>
         )}
@@ -804,7 +804,7 @@ const DatabaseManager = () => {
 
       {/* FORM CREATE / EDIT MODAL */}
       {showFormModal && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border shadow-sm w-full max-w-xl p-6 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col justify-between animate-pop-in">
             <div>
               <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
@@ -885,7 +885,7 @@ const DatabaseManager = () => {
 
       {/* JSON VIEW DETAIL MODAL */}
       {viewingRowJson && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border shadow-sm w-full max-w-xl p-6 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col justify-between animate-pop-in">
             <div>
               <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
@@ -924,7 +924,7 @@ const DatabaseManager = () => {
 
       {/* CUSTOM ALERT/CONFIRM MODAL */}
       {customAlert && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-[9999] animate-fade-in">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-[9999] animate-fade-in">
           <div className="bg-surface border border-border shadow-sm w-full max-w-sm p-6 rounded-2xl shadow-2xl text-center animate-pop-in">
             <div className="mb-4">
               {customAlert.title === 'Sukses' ? (

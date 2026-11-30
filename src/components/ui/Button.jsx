@@ -7,13 +7,13 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-primary hover:bg-primary-hover text-primary-foreground font-bold border border-transparent shadow-xs',
-        brand: 'bg-primary hover:bg-primary-hover text-primary-foreground font-bold border border-transparent shadow-xs',
-        ink: 'bg-ink hover:opacity-90 text-ink-foreground font-bold border border-transparent shadow-xs',
+        primary: 'bg-primary hover:bg-primary-hover text-primary-foreground font-bold border border-transparent btn-tactile-primary',
+        brand: 'bg-primary hover:bg-primary-hover text-primary-foreground font-bold border border-transparent btn-tactile-primary',
+        ink: 'bg-ink hover:opacity-90 text-ink-foreground font-bold border border-transparent btn-tactile-primary',
         secondary: 'bg-subsurface hover:bg-surface-hover text-foreground border border-border hover:border-border-hover shadow-xs',
         outline: 'bg-surface hover:bg-subsurface text-foreground border border-border-hover hover:border-ring/50',
         ghost: 'text-muted hover:text-foreground hover:bg-subsurface border border-transparent',
-        destructive: 'bg-destructive-solid hover:opacity-90 text-white font-bold border border-transparent shadow-xs',
+        destructive: 'bg-destructive-solid hover:opacity-90 text-white font-bold border border-transparent btn-tactile-primary',
         'destructive-soft': 'bg-destructive-bg hover:bg-destructive/15 text-destructive border border-destructive/30 font-semibold'
       },
       size: {
@@ -29,13 +29,13 @@ export const buttonVariants = cva(
       },
       shape: {
         pill: 'rounded-full',
-        rounded: 'rounded-xl'
+        rounded: 'rounded-lg'
       }
     },
     defaultVariants: {
       variant: 'secondary',
       size: 'md',
-      shape: 'pill'
+      shape: 'rounded'
     }
   }
 )
@@ -44,7 +44,7 @@ export default function Button({
   children,
   variant = 'secondary',
   size = 'md',
-  shape = 'pill',
+  shape = 'rounded',
   icon: Icon = null,
   iconPosition = 'left',
   shortcut = null,
@@ -74,7 +74,7 @@ export default function Button({
       )}
       {children}
       {shortcut && !loading && (
-        <kbd className="ml-1 px-2 py-0.5 rounded-full text-[11px] font-mono font-bold bg-white/20 text-current border border-white/25">
+        <kbd className="ml-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-bold bg-white/20 text-current border border-white/25">
           {shortcut}
         </kbd>
       )}

@@ -10,7 +10,7 @@ import Button from './Button'
 export function LoadingState({
   rows = 4,
   label = 'Memuat data...',
-  badgeLabel = 'SHIMMER',
+  badgeLabel = null,
   className = ''
 }) {
   return (
@@ -21,7 +21,7 @@ export function LoadingState({
     >
       <div className="flex items-center justify-between gap-2">
         <div className="h-3.5 w-32 rounded-full bg-subsurface animate-pulse" />
-        <Badge variant="neutral" size="sm">{badgeLabel}</Badge>
+        {badgeLabel && <Badge variant="neutral" size="sm">{badgeLabel}</Badge>}
       </div>
       <div className="space-y-2.5">
         {Array.from({ length: rows }).map((_, idx) => (
@@ -44,7 +44,7 @@ export function EmptyState({
   icon: Icon = Inbox,
   title = 'Belum ada data tersedia',
   description = 'Data transaksi atau pencatatan akan muncul di sini.',
-  badgeLabel = 'ACTIONABLE',
+  badgeLabel = null,
   actionLabel = null,
   onAction = null,
   actionVariant = 'ink',
@@ -82,10 +82,10 @@ export function EmptyState({
  * State 4: Recoverable Error State with optional Retry CTA
  */
 export function ErrorState({
-  code = 'SYNC_TIMEOUT • 504',
+  code = null,
   title = 'Gagal memuat data',
   description = 'Periksa koneksi gateway outlet atau coba muat ulang beberapa saat lagi.',
-  badgeLabel = 'OFFLINE',
+  badgeLabel = null,
   retryLabel = 'Coba Lagi',
   onRetry = null,
   className = ''
@@ -98,10 +98,12 @@ export function ErrorState({
         className
       )}
     >
-      <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
-        <Badge variant="error" size="sm" dot>{code}</Badge>
-        {badgeLabel && <Badge variant="error" size="sm">{badgeLabel}</Badge>}
-      </div>
+      {(code || badgeLabel) && (
+        <div className="flex flex-wrap items-center justify-center gap-2 mb-3">
+          {code && <Badge variant="error" size="sm" dot>{code}</Badge>}
+          {badgeLabel && <Badge variant="error" size="sm">{badgeLabel}</Badge>}
+        </div>
+      )}
       <div className="w-11 h-11 rounded-full bg-destructive-bg border border-destructive/25 flex items-center justify-center text-destructive mb-3">
         <AlertTriangle size={18} strokeWidth={1.75} />
       </div>

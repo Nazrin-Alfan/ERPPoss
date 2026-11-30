@@ -1,4 +1,5 @@
 import { InventoryTable } from '../components/ui/tables'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 import React, { useState, useEffect, useMemo } from 'react'
 import CustomSelect from '../components/common/CustomSelect'
 import { ROLES, isManagement, hasPermission } from '../constants/roles'
@@ -38,10 +39,11 @@ const DEFAULT_GUDANG_DATA = []
 export default function Gudang() {
   const { profile, activeTenant } = useAuth()
   const currentRole = profile?.role || ROLES.KASIR
+  const roleOverrides = activeTenant?.role_overrides || null
   const isOwnerOrAdmin = isManagement(currentRole)
-  const canViewCost = hasPermission(currentRole, 'CAN_VIEW_INVENTORY_COST')
-  const canRestock = hasPermission(currentRole, 'CAN_MANAGE_INVENTORY')
-  const canOpnameOrEdit = hasPermission(currentRole, 'CAN_OPNAME_INVENTORY')
+  const canViewCost = hasPermission(currentRole, 'CAN_VIEW_INVENTORY_COST', roleOverrides)
+  const canRestock = hasPermission(currentRole, 'CAN_MANAGE_INVENTORY', roleOverrides)
+  const canOpnameOrEdit = hasPermission(currentRole, 'CAN_OPNAME_INVENTORY', roleOverrides)
   const features = getTenantFeatures(activeTenant?.business_type)
 
   // Tab Gudang Aktif: 'CAFE' | 'CARWASH' | 'MERCHANDISE'
@@ -79,6 +81,7 @@ export default function Gudang() {
   const [opnameTarget, setOpnameTarget] = useState(null)
   const [opnameRealQty, setOpnameRealQty] = useState('')
   const [opnameCatatan, setOpnameCatatan] = useState('')
+  const [pendingDeleteItem, setPendingDeleteItem] = useState(null)
 
   // Form State untuk Tambah / Edit Barang
   const [itemForm, setItemForm] = useState({
@@ -344,9 +347,15 @@ export default function Gudang() {
   }
 
   // Handler Hapus Barang
-  const handleDeleteItem = async (item) => {
+  const handleDeleteItem = (item) => {
     if (!canOpnameOrEdit) return setError('Akses ditolak: Hanya manajemen yang berhak menghapus data barang.')
-    if (!window.confirm(`Yakin ingin menghapus barang "${item.nama_barang}" dari gudang?`)) return
+    setPendingDeleteItem(item)
+  }
+
+  const executeDeleteItem = async () => {
+    const item = pendingDeleteItem
+    if (!item) return
+    setPendingDeleteItem(null)
     try {
       const delQuery = item.id
         ? supabase.from('stok_barang').delete().eq('id', item.id)
@@ -481,14 +490,14 @@ export default function Gudang() {
         </div>
 
         {/* 3 PILIHAN GUDANG TABS */}
-        <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-surface border border-border shadow-xl overflow-x-auto no-scrollbar shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-surface border border-border shadow-xs w-full sm:w-auto max-w-full">
           {features.hasCafeWarehouse && (
             <button
               onClick={() => {
                 setActiveGudang('CAFE')
                 setSelectedKategori('ALL')
               }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs md:text-sm transition-all whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs md:text-sm transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeGudang === 'CAFE'
                   ? 'bg-warning text-ink-foreground font-bold shadow-sm'
                   : 'text-muted hover:text-foreground hover:bg-surface-hover'
@@ -505,7 +514,7 @@ export default function Gudang() {
                 setActiveGudang('CARWASH')
                 setSelectedKategori('ALL')
               }}
-              className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs md:text-sm transition-all whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs md:text-sm transition-all whitespace-nowrap shrink-0 cursor-pointer ${
                 activeGudang === 'CARWASH'
                   ? 'bg-primary text-primary-foreground font-bold shadow-sm'
                   : 'text-muted hover:text-foreground hover:bg-surface-hover'
@@ -521,7 +530,7 @@ export default function Gudang() {
               setActiveGudang('MERCHANDISE')
               setSelectedKategori('ALL')
             }}
-            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs md:text-sm transition-all whitespace-nowrap shrink-0 ${
+            className={`min-h-[44px] flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs md:text-sm transition-all whitespace-nowrap shrink-0 cursor-pointer ${
               activeGudang === 'MERCHANDISE'
                 ? 'bg-primary text-primary-foreground font-bold shadow-sm'
                 : 'text-muted hover:text-foreground hover:bg-surface-hover'
@@ -561,69 +570,69 @@ export default function Gudang() {
       {/* 2. KPI METRICS CARDS GUDANG AKTIF */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4">
         {/* Total Item */}
-        <div className="bg-surface p-4 rounded-2xl border border-border flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-muted uppercase tracking-wider">Total Item Barang</span>
-            <h3 className="text-xl md:text-2xl font-black text-foreground mt-1">{kpiStats.totalItems} <span className="text-xs font-normal text-muted-dark">item</span></h3>
+        <div className="bg-surface p-3.5 sm:p-4 rounded-2xl border border-border flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold text-muted uppercase tracking-wider block truncate">Total Item Barang</span>
+            <h3 className="text-lg sm:text-xl md:text-2xl font-black text-foreground mt-1 truncate">{kpiStats.totalItems} <span className="text-xs font-normal text-muted-dark">item</span></h3>
           </div>
-          <div className="p-3 rounded-xl bg-subsurface text-foreground border border-border">
-            <Package size={22} />
+          <div className="p-2 sm:p-2.5 md:p-3 rounded-xl bg-subsurface text-foreground border border-border shrink-0">
+            <Package size={20} />
           </div>
         </div>
 
         {/* Total Nilai Aset */}
         {canViewCost ? (
-          <div className="bg-surface p-4 rounded-2xl border border-border flex items-center justify-between">
-            <div>
-              <span className="text-[11px] font-bold text-muted uppercase tracking-wider">Total Nilai Inventori</span>
-              <h3 className="text-xl md:text-2xl font-black text-primary font-mono mt-1">
+          <div className="bg-surface p-3.5 sm:p-4 rounded-2xl border border-border flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold text-muted uppercase tracking-wider block truncate">Total Nilai Inventori</span>
+              <h3 className="text-base sm:text-xl md:text-2xl font-black text-primary font-mono tabular-nums mt-1 truncate">
                 {formatRupiah(kpiStats.totalAssetValue)}
               </h3>
             </div>
-            <div className="p-3 rounded-xl bg-primary-soft text-primary-soft-foreground">
-              <DollarSign size={22} />
+            <div className="p-2 sm:p-2.5 md:p-3 rounded-xl bg-primary-soft text-primary-soft-foreground shrink-0">
+              <DollarSign size={20} />
             </div>
           </div>
         ) : (
-          <div className="bg-surface p-4 rounded-2xl border border-border flex items-center justify-between">
-            <div>
-              <span className="text-[11px] font-bold text-muted uppercase tracking-wider">Status Valuasi</span>
+          <div className="bg-surface p-3.5 sm:p-4 rounded-2xl border border-border flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+            <div className="min-w-0 flex-1">
+              <span className="text-[11px] font-bold text-muted uppercase tracking-wider block truncate">Status Valuasi</span>
               <h3 className="text-sm font-semibold text-muted mt-1">
                 Akses Terbatas Kasir
               </h3>
             </div>
-            <div className="p-3 rounded-xl bg-subsurface text-muted border border-border">
-              <Boxes size={22} />
+            <div className="p-2 sm:p-2.5 md:p-3 rounded-xl bg-subsurface text-muted border border-border shrink-0">
+              <Boxes size={20} />
             </div>
           </div>
         )}
 
         {/* Stok Menipis */}
-        <div className="bg-surface p-4 rounded-2xl border border-border flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-muted uppercase tracking-wider">Stok Menipis (&lt; Min)</span>
-            <h3 className="text-xl md:text-2xl font-black text-warning font-mono mt-1">{kpiStats.lowStockCount} <span className="text-xs font-normal text-muted-dark">item</span></h3>
+        <div className="bg-surface p-3.5 sm:p-4 rounded-2xl border border-border flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold text-muted uppercase tracking-wider block truncate">Stok Menipis (&lt; Min)</span>
+            <h3 className="text-lg sm:text-xl md:text-2xl font-black text-warning font-mono tabular-nums mt-1 truncate">{kpiStats.lowStockCount} <span className="text-xs font-normal text-muted-dark">item</span></h3>
           </div>
-          <div className="p-3 rounded-xl bg-warning-bg text-warning">
-            <AlertTriangle size={22} />
+          <div className="p-2 sm:p-2.5 md:p-3 rounded-xl bg-warning-bg text-warning shrink-0">
+            <AlertTriangle size={20} />
           </div>
         </div>
 
         {/* Stok Habis / Kritis */}
-        <div className="bg-surface p-4 rounded-2xl border border-border flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-muted uppercase tracking-wider">
+        <div className="bg-surface p-3.5 sm:p-4 rounded-2xl border border-border flex items-center justify-between gap-2 min-w-0 overflow-hidden">
+          <div className="min-w-0 flex-1">
+            <span className="text-[11px] font-bold text-muted uppercase tracking-wider block truncate">
               {kpiStats.negativeStockCount > 0 ? 'Defisit & Kritis' : 'Stok Habis / Kritis'}
             </span>
-            <h3 className="text-xl md:text-2xl font-black text-destructive font-mono mt-1">
+            <h3 className="text-lg sm:text-xl md:text-2xl font-black text-destructive font-mono tabular-nums mt-1 truncate">
               {kpiStats.emptyStockCount + kpiStats.negativeStockCount} <span className="text-xs font-normal text-muted-dark">item</span>
             </h3>
             {kpiStats.negativeStockCount > 0 && (
-              <p className="text-[10px] text-destructive mt-0.5">({kpiStats.negativeStockCount} barang tercatat minus/defisit)</p>
+              <p className="text-[11px] text-destructive mt-0.5 truncate">({kpiStats.negativeStockCount} barang tercatat minus/defisit)</p>
             )}
           </div>
-          <div className="p-3 rounded-xl bg-destructive-bg text-destructive">
-            <AlertTriangle size={22} />
+          <div className="p-2 sm:p-2.5 md:p-3 rounded-xl bg-destructive-bg text-destructive shrink-0">
+            <AlertTriangle size={20} />
           </div>
         </div>
       </div>
@@ -636,10 +645,11 @@ export default function Gudang() {
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-dark" />
             <input
               type="text"
+              aria-label="Cari barang gudang"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Cari di ${activeGudang === 'CAFE' ? 'Gudang Cafe' : activeGudang === 'CARWASH' ? 'Gudang Carwash' : 'Gudang Merchandise'}...`}
-              className="w-full pl-10 pr-4 py-2 bg-subsurface border border-border rounded-xl text-xs md:text-sm text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring"
+              className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-subsurface border border-border-hover rounded-xl text-base text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring"
             />
           </div>
 
@@ -715,7 +725,79 @@ export default function Gudang() {
         </div>
       </div>
 
-      {/* 4. TABEL DATA STOK GUDANG */}
+      {/* 4. MOBILE CARD-LIST STOK GUDANG (< 768px) */}
+      <div className="md:hidden space-y-2.5">
+        {filteredItems.length === 0 ? (
+          <div className="bg-surface border border-border rounded-2xl p-8 text-center text-muted text-sm">
+            Tidak ada data barang ditemukan pada gudang ini.
+          </div>
+        ) : (
+          filteredItems.map((item) => {
+            const key = item.id || item.id_barang || item.id_bahan_baku
+            const s = parseFloat(item.stok) || 0
+            const min = parseFloat(item.min_stok || item.stok_minimum) || 5
+            const isSafe = s > min
+            const isLow = s > 0 && s <= min
+            const isNegative = s < 0
+            const displaySku = item.id_barang || item.id_bahan_baku || (item.id ? `SKU-${String(item.id).substring(0, 8).toUpperCase()}` : 'SKU-ITEM')
+            return (
+              <div key={`mob-${key}`} className="bg-surface border border-border rounded-2xl p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-mono text-primary font-bold block">{displaySku}</span>
+                    <h4 className="text-sm font-bold text-foreground truncate">{item.nama_barang || item.nama_produk}</h4>
+                    <span className="text-[11px] text-muted uppercase">{item.kategori || 'BAHAN'} • {item.gudang}</span>
+                  </div>
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 ${
+                    isNegative || !isSafe && !isLow ? 'bg-destructive-bg text-destructive border-destructive/30' : isLow ? 'bg-warning-bg text-warning border-warning/30' : 'bg-primary-soft text-primary-soft-foreground border-primary/25'
+                  }`}>
+                    {isNegative ? 'Defisit' : isSafe ? 'Aman' : isLow ? 'Menipis' : 'Habis'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-border">
+                  <div>
+                    <span className="text-muted block text-[11px]">Stok Sistem</span>
+                    <span className="font-mono tabular-nums font-bold text-sm text-foreground">{s.toLocaleString('id-ID')} {item.satuan || 'Pcs'}</span>
+                  </div>
+                  {canViewCost && (
+                    <div className="text-right">
+                      <span className="text-muted block text-[11px]">Nilai Aset</span>
+                      <span className="font-mono tabular-nums font-bold text-sm text-primary">
+                        {formatRupiah(Math.max(0, s) * (parseFloat(item.harga_beli || item.harga_satuan) || 0))}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                {(canRestock || canOpnameOrEdit) && (
+                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                    {canRestock && (
+                      <button type="button" onClick={() => handleOpenRestock(item)} className="min-h-[44px] flex-1 px-3 rounded-xl bg-primary-soft text-primary-soft-foreground border border-primary/25 text-xs font-bold cursor-pointer">
+                        + Masuk
+                      </button>
+                    )}
+                    {canOpnameOrEdit && (
+                      <>
+                        <button type="button" onClick={() => handleOpenOpname(item)} className="min-h-[44px] px-3 rounded-xl bg-subsurface text-foreground border border-border text-xs font-semibold cursor-pointer">
+                          Opname
+                        </button>
+                        <button type="button" onClick={() => handleOpenEditModal(item)} className="min-h-[44px] px-3 rounded-xl bg-subsurface text-foreground border border-border text-xs font-semibold cursor-pointer">
+                          Edit
+                        </button>
+                        <button type="button" onClick={() => handleDeleteItem(item)} aria-label={`Hapus ${item.nama_barang}`} className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-destructive-bg text-destructive border border-destructive/30 cursor-pointer">
+                          <Trash2 size={15} />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })
+        )}
+      </div>
+
+      {/* 4B. TABEL DATA STOK GUDANG (>= 768px) */}
+      <div className="hidden md:block">
       <InventoryTable
         data={filteredItems}
         keyExtractor={(item) => item.id || item.id_barang || item.id_bahan_baku}
@@ -733,7 +815,7 @@ export default function Gudang() {
                     {displaySku}
                   </div>
                   {item.barcode && (
-                    <span className="text-[10px] text-muted-dark font-mono">
+                    <span className="text-[11px] text-muted-dark font-mono">
                       BARCODE: {item.barcode}
                     </span>
                   )}
@@ -748,9 +830,9 @@ export default function Gudang() {
             render: (val, item) => (
               <div>
                 <div>{val || item.nama_produk}</div>
-                <div className="text-[10px] text-muted-dark font-normal flex items-center gap-2">
+                <div className="text-[11px] text-muted-dark font-normal flex items-center gap-2">
                   <span className="uppercase text-muted">{item.kategori || 'BAHAN'}</span>
-                  <span className="px-1.5 py-0.2 rounded bg-subsurface border border-border text-[9px] text-muted font-mono">{item.gudang}</span>
+                  <span className="px-1.5 py-0.2 rounded bg-subsurface border border-border text-[11px] text-muted font-mono">{item.gudang}</span>
                 </div>
               </div>
             ),
@@ -784,7 +866,7 @@ export default function Gudang() {
                     {item.satuan || 'Pcs'}
                   </span>
                   {isNegative && (
-                    <div className="text-[10px] text-destructive font-bold">
+                    <div className="text-[11px] text-destructive font-bold">
                       Defisit {Math.abs(s)} {item.satuan}
                     </div>
                   )}
@@ -897,12 +979,13 @@ export default function Gudang() {
           ] : []),
         ]}
       />
+      </div>
 
       {/* ========================================================================= */}
       {/* MODAL 1: TAMBAH / EDIT BARANG GUDANG */}
       {/* ========================================================================= */}
       {showItemModal && (
-        <div className="fixed inset-0 z-50 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-subsurface border border-border rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="font-bold text-base text-foreground flex items-center gap-2">
@@ -1075,7 +1158,7 @@ export default function Gudang() {
                     className="w-full px-3 py-2 bg-subsurface border border-border rounded-xl text-foreground font-mono focus:outline-none focus:border-ring"
                   />
                   {parseFloat(itemForm.harga_beli) > 0 && (
-                    <span className="block mt-1 text-[10px] text-muted font-mono">
+                    <span className="block mt-1 text-[11px] text-muted font-mono">
                       {formatRupiah(parseFloat(itemForm.harga_beli) || 0)} / {itemForm.satuan || 'satuan'}
                     </span>
                   )}
@@ -1143,7 +1226,7 @@ export default function Gudang() {
       {/* MODAL 2: RESTOCK / STOK MASUK */}
       {/* ========================================================================= */}
       {showRestockModal && restockTarget && (
-        <div className="fixed inset-0 z-50 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-[var(--overlay-backdrop)] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in">
           <div className="bg-subsurface border border-border rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="font-bold text-base text-foreground flex items-center gap-2">
@@ -1230,7 +1313,7 @@ export default function Gudang() {
       {/* MODAL 3: STOCK OPNAME (PENYESUAIAN STOK FISIK) */}
       {/* ========================================================================= */}
       {showOpnameModal && opnameTarget && (
-        <div className="fixed inset-0 z-50 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-[var(--overlay-backdrop)] flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-fade-in">
           <div className="bg-subsurface border border-border rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <h3 className="font-bold text-base text-foreground flex items-center gap-2">
@@ -1312,6 +1395,15 @@ export default function Gudang() {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={Boolean(pendingDeleteItem)}
+        onOpenChange={(open) => { if (!open) setPendingDeleteItem(null) }}
+        title="Hapus Barang Gudang?"
+        description={pendingDeleteItem ? `Yakin ingin menghapus barang "${pendingDeleteItem.nama_barang}" dari gudang?` : ''}
+        confirmLabel="Hapus Barang"
+        variant="destructive"
+        onConfirm={executeDeleteItem}
+      />
     </div>
   )
 }

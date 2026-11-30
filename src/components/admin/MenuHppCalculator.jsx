@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
-import { Calculator, TrendingUp, Sparkles, Check, ChevronDown, ChevronUp, AlertCircle, Package } from 'lucide-react'
+import { Calculator, TrendingUp, Check, ChevronDown, ChevronUp, AlertCircle, Package } from 'lucide-react'
 import { formatRupiah } from '../../utils/helpers'
 import { calculateMenuHpp, calculateMarginSimulation } from '../../utils/hppCalculator'
 

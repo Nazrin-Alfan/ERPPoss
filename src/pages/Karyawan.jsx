@@ -25,7 +25,6 @@ import {
   Briefcase,
   Shield,
   UserCheck,
-  Sparkles,
   Lock
 } from 'lucide-react'
 import { formatRupiah } from '../utils/helpers'
@@ -1106,7 +1105,7 @@ const Karyawan = () => {
 
           {/* Banner Integrasi Otomatis */}
           <div className="p-4 rounded-xl bg-primary-soft border border-primary/30 text-primary-soft-foreground text-xs flex items-start gap-3">
-            <Sparkles size={18} className="shrink-0 mt-0.5 text-primary" />
+            <Briefcase size={18} className="shrink-0 mt-0.5 text-primary" />
             <div className="space-y-0.5">
               <p className="font-bold text-foreground">Sinkronisasi Otomatis Aktif</p>
               <p className="text-foreground leading-relaxed">
@@ -1194,7 +1193,7 @@ const Karyawan = () => {
                           <td className="p-3.5">
                             {isAutoSync ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-primary-soft border border-primary/30 text-primary-soft-foreground text-[10px] font-medium">
-                                <Sparkles size={11} />
+                                <CheckCircle size={11} />
                                 <span>Daftar Staf Baru</span>
                               </span>
                             ) : (
@@ -1262,7 +1261,7 @@ const Karyawan = () => {
             </div>
 
             <div className="p-4 rounded-xl bg-primary-soft border border-success/30 text-primary-soft-foreground text-xs flex items-start gap-3">
-              <Sparkles size={18} className="shrink-0 mt-0.5 text-primary" />
+              <Briefcase size={18} className="shrink-0 mt-0.5 text-primary" />
               <div className="space-y-0.5">
                 <p className="font-bold text-foreground">Otomatis Terintegrasi ke Karyawan Kantor</p>
                 <p className="text-foreground leading-relaxed">
@@ -1516,7 +1515,7 @@ const Karyawan = () => {
 
       {/* MODAL: Bayar Gaji Karyawan */}
       {showPayModal && (
-        <div className="fixed inset-0 bg-subsurface backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-subsurface flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-md p-6 rounded-2xl shadow-2xl space-y-4 animate-pop-in">
             <div className="flex justify-between items-center border-b border-border pb-3">
               <div>
@@ -1619,7 +1618,7 @@ const Karyawan = () => {
 
       {/* MODAL: Crosscheck Detail Mobil Cuci */}
       {selectedJobForCrosscheck && (
-        <div className="fixed inset-0 bg-subsurface backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-subsurface flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-md p-6 rounded-2xl shadow-2xl space-y-4 animate-pop-in">
             <div className="flex justify-between items-center border-b border-border pb-3">
               <div>
@@ -1713,7 +1712,7 @@ const Karyawan = () => {
 
       {/* CUSTOM ALERT/CONFIRM MODAL */}
       {customAlert && (
-        <div className="fixed inset-0 bg-subsurface backdrop-blur-sm flex items-center justify-center p-4 z-[9999] animate-fade-in">
+        <div className="fixed inset-0 bg-subsurface flex items-center justify-center p-4 z-[9999] animate-fade-in">
           <div className="bg-surface border border-border w-full max-w-sm p-6 rounded-2xl shadow-2xl shadow-sm animate-pop-in text-center">
             <div className="mb-4">
               {customAlert.title === 'Sukses' ? (

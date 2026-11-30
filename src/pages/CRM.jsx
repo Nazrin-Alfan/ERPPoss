@@ -39,7 +39,6 @@ import {
   X,
   RefreshCw,
   Clock,
-  Sparkles,
   ExternalLink,
   MessageCircle,
   MessageSquare,
@@ -65,6 +64,7 @@ import {
   RotateCcw
 } from 'lucide-react'
 import { formatRupiah, parseDateSafe } from '../utils/helpers'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
 
 const CRM = () => {
   const { activeTenant, profile } = useAuth()
@@ -89,6 +89,7 @@ const CRM = () => {
   const [customerNameInput, setCustomerNameInput] = useState('')
   const [whatsappInput, setWhatsappInput] = useState('')
   const [claimingReward, setClaimingReward] = useState(false)
+  const [showClaimConfirm, setShowClaimConfirm] = useState(false)
   const [customerDetailTab, setCustomerDetailTab] = useState('history') // 'history' | 'notes'
 
   // Custom Loyalty Program & CRM RFM Config Modal state
@@ -265,10 +266,15 @@ const CRM = () => {
   const redeemAttemptKeyRef = useRef({ scope: null, key: null })
 
   // Claim Customer Loyalty Reward
-  const handleClaimReward = async () => {
+  const handleClaimReward = () => {
+    if (!activeCustomer) return
+    setShowClaimConfirm(true)
+  }
+
+  const executeClaimReward = async () => {
     if (!activeCustomer) return
     const rewardTitle = activeCustomer.loyalty?.rewardTitle || programSettings.reward_title || 'Gratis Hadiah Loyalty'
-    if (!confirm(`Konfirmasi klaim reward "${rewardTitle}" untuk kendaraan ${activeCustomer.plat}?`)) return
+    setShowClaimConfirm(false)
     setClaimingReward(true)
     const attemptScope = `${tenantId}:${activeCustomer.plat}`
     if (redeemAttemptKeyRef.current.scope !== attemptScope || !redeemAttemptKeyRef.current.key) {
@@ -299,7 +305,7 @@ const CRM = () => {
   // Save Custom Loyalty Program & CRM RFM Settings
   const handleSaveProgramSettings = async () => {
     if (!editRewardTitle.trim()) {
-      alert('Mohon masukkan nama reward yang dapat diklaim pelanggan.')
+      setErrorMessage('Mohon masukkan nama reward yang dapat diklaim pelanggan.')
       return
     }
     setSavingProgram(true)
@@ -389,7 +395,7 @@ const CRM = () => {
     if (!retentionTargetCustomer || !compiledPreview) return
     const cleanPhone = (retentionTargetCustomer.noTelepon || '').replace(/\D/g, '').replace(/^0/, '62')
     if (!cleanPhone || cleanPhone.length < 9) {
-      alert('Nomor WhatsApp pelanggan belum valid atau belum diisi.')
+      setErrorMessage('Nomor WhatsApp pelanggan belum valid atau belum diisi.')
       return
     }
     const url = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(compiledPreview)}`
@@ -439,7 +445,7 @@ const CRM = () => {
     <div className="p-6 pb-24 md:pb-8 space-y-6 max-w-7xl mx-auto animate-fade-in">
       {/* Toast Notification */}
       {successToast && (
-        <div className="fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 bg-success-bg border border-success/30 text-success rounded-xl shadow-2xl backdrop-blur-md animate-fade-in text-xs font-semibold">
+        <div className="fixed top-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 bg-success-bg border border-success/30 text-success rounded-xl shadow-2xl animate-fade-in text-xs font-semibold">
           <CheckCircle2 size={16} className="text-primary shrink-0" />
           <span>{successToast}</span>
         </div>
@@ -455,7 +461,7 @@ const CRM = () => {
             <div>
               <h1 className="text-2xl font-black tracking-tight text-foreground flex items-center gap-2">
                 Manajemen Pelanggan & CRM Terpadu
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-primary-soft text-primary-soft-foreground border border-primary/30 uppercase tracking-wider">
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-primary-soft text-primary-soft-foreground border border-primary/30 uppercase tracking-wider">
                   Carwash & Cafe Loyalty
                 </span>
               </h1>
@@ -536,9 +542,10 @@ const CRM = () => {
         </div>
 
         {/* Card 3: Perlu Follow-Up (14-30 Hari) */}
-        <div
+        <button
+          type="button"
           onClick={() => { setFilterSegment('NEED_ATTENTION'); setCurrentPage(1) }}
-          className="bg-surface p-5 rounded-2xl border border-border relative overflow-hidden cursor-pointer hover:border-warning/50 transition-all group"
+          className="text-left w-full bg-surface p-5 rounded-2xl border border-border relative overflow-hidden cursor-pointer hover:border-warning/50 transition-all group"
         >
           <div className="flex justify-between items-start mb-2">
             <span className="text-xs font-bold text-warning uppercase tracking-wider flex items-center gap-1">
@@ -550,12 +557,13 @@ const CRM = () => {
           </div>
           <h3 className="text-2xl font-black text-warning font-mono tabular-nums">{summaryMetrics.needAttentionCount}</h3>
           <p className="text-[11px] text-muted mt-1">Sudah 14-30 hari belum mampir cuci</p>
-        </div>
+        </button>
 
         {/* Card 4: Berisiko Churn (>30 Hari) */}
-        <div
+        <button
+          type="button"
           onClick={() => { setFilterSegment('AT_RISK'); setCurrentPage(1) }}
-          className="bg-surface p-5 rounded-2xl border border-border relative overflow-hidden cursor-pointer hover:border-destructive/50 transition-all group"
+          className="text-left w-full bg-surface p-5 rounded-2xl border border-border relative overflow-hidden cursor-pointer hover:border-destructive/50 transition-all group"
         >
           <div className="flex justify-between items-start mb-2">
             <span className="text-xs font-bold text-destructive uppercase tracking-wider flex items-center gap-1">
@@ -567,7 +575,7 @@ const CRM = () => {
           </div>
           <h3 className="text-2xl font-black text-destructive font-mono tabular-nums">{summaryMetrics.atRiskCount}</h3>
           <p className="text-[11px] text-muted mt-1">&gt; 30 hari tidak berkunjung (Target Winback)</p>
-        </div>
+        </button>
       </div>
 
       {/* Main Table Panel */}
@@ -579,7 +587,7 @@ const CRM = () => {
               {summaryMetrics.readyRewardCount > 0 && (
                 <button
                   onClick={() => { setFilterSegment('REWARD_READY'); setCurrentPage(1) }}
-                  className="px-2 py-0.5 rounded-full bg-success-bg text-success border border-success/30 text-[10px] font-bold flex items-center gap-1 hover:bg-primary-hover transition-all"
+                  className="px-2 py-0.5 rounded-full bg-success-bg text-success border border-success/30 text-[11px] font-bold flex items-center gap-1 hover:bg-primary-hover transition-all"
                 >
                   <Gift size={11} />
                   {summaryMetrics.readyRewardCount} Siap Klaim Reward
@@ -591,14 +599,15 @@ const CRM = () => {
 
           <div className="flex items-center gap-2 flex-wrap">
             {/* Search Input */}
-            <div className="relative">
-              <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-dark" />
+            <div className="relative w-full sm:w-64">
+              <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark pointer-events-none" />
               <input
                 type="text"
+                aria-label="Cari plat nomor, nama, HP, atau paket"
                 value={searchQuery}
                 onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1) }}
                 placeholder="Cari Plat / Nama / HP / Paket..."
-                className="pl-8 pr-3 py-1.5 bg-subsurface border border-border rounded-xl text-xs text-foreground focus:outline-none focus:border-ring w-60"
+                className="w-full min-h-[44px] pl-10 pr-3 py-2 bg-subsurface border border-border-hover rounded-xl text-base text-foreground focus:outline-none focus:border-ring"
               />
             </div>
 
@@ -644,7 +653,63 @@ const CRM = () => {
           </div>
         </div>
 
-        {/* Table Content */}
+        {/* Mobile Card-List (< 768px) */}
+        <div className="md:hidden space-y-2.5">
+          {paginatedCustomers.length === 0 ? (
+            <div className="py-8 text-center text-muted text-sm bg-subsurface rounded-xl border border-border">
+              Tidak ada pelanggan atau riwayat kendaraan ditemukan untuk filter ini.
+            </div>
+          ) : (
+            paginatedCustomers.map((c) => {
+              const hasWhatsApp = Boolean(c.noTelepon && c.noTelepon !== '-' && c.noTelepon.trim().length > 5)
+              const stamps = c.loyalty?.stamps || 0
+              const target = c.loyalty?.stampTarget || programSettings.target_stamps || 5
+              return (
+                <div key={`mob-${c.plat}`} className="bg-subsurface border border-border rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono bg-surface text-primary font-black px-2 py-0.5 rounded border border-primary/30 text-xs inline-block">
+                        {c.plat || '-'}
+                      </span>
+                      <p className="text-sm font-bold text-foreground mt-1 truncate">{c.nama || c.model || 'Pelanggan'}</p>
+                      <p className="text-[11px] text-muted truncate">{c.model || 'Mobil'} • {c.favPkg}</p>
+                    </div>
+                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold uppercase border shrink-0 ${c.segmentBadge}`}>
+                      {c.rfm?.label || c.segment}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs pt-2 border-t border-border">
+                    <span className="font-mono text-muted">{stamps}/{target} Stamp • {c.totalVisits || 1}x cuci</span>
+                    <span className="font-mono tabular-nums font-bold text-primary">{formatRupiah(c.totalSpent || 0)}</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {hasWhatsApp && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenRetentionModal(c)}
+                        className="min-h-[44px] flex-1 px-3 rounded-xl bg-success-bg text-success border border-success/30 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <MessageSquare size={14} />
+                        <span>Follow-Up WA</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCustomerPlat(c.plat)}
+                      className="min-h-[44px] flex-1 px-3 rounded-xl bg-surface text-foreground border border-border text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                    >
+                      <span>Detail</span>
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              )
+            })
+          )}
+        </div>
+
+        {/* Table Content (>= 768px) */}
+        <div className="hidden md:block">
         <RelationTable
           data={paginatedCustomers}
           sortState={sortState}
@@ -673,7 +738,7 @@ const CRM = () => {
                       {c.nama}
                     </span>
                   ) : (
-                    <span className="text-[10px] text-muted-dark italic truncate max-w-[140px]">
+                    <span className="text-[11px] text-muted-dark italic truncate max-w-[140px]">
                       (Tanpa Nama)
                     </span>
                   )}
@@ -688,7 +753,7 @@ const CRM = () => {
               render: (val, c) => (
                 <div>
                   <div className="text-foreground font-medium text-xs">{val || 'Mobil'}</div>
-                  <div className="text-muted text-[10px] uppercase font-mono truncate max-w-[150px]">
+                  <div className="text-muted text-[11px] uppercase font-mono truncate max-w-[150px]">
                     {c.favPkg}
                   </div>
                 </div>
@@ -711,11 +776,11 @@ const CRM = () => {
               label: 'Status RFM',
               render: (_, c) => (
                 <div className="flex flex-col gap-1 items-start">
-                  <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border ${c.segmentBadge}`}>
+                  <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold uppercase border ${c.segmentBadge}`}>
                     {c.rfm?.label || c.segment}
                   </span>
                   {c.daysSinceLastVisit !== undefined && (
-                    <span className={`text-[10px] font-mono ${c.daysSinceLastVisit > 30 ? 'text-destructive font-bold' : c.daysSinceLastVisit >= 14 ? 'text-warning' : 'text-muted-dark'}`}>
+                    <span className={`text-[11px] font-mono ${c.daysSinceLastVisit > 30 ? 'text-destructive font-bold' : c.daysSinceLastVisit >= 14 ? 'text-warning' : 'text-muted-dark'}`}>
                       {c.daysSinceLastVisit === 0 ? 'Hari ini' : `${c.daysSinceLastVisit} hari lalu`}
                     </span>
                   )}
@@ -738,7 +803,7 @@ const CRM = () => {
                       {Array.from({ length: Math.min(target, 6) }, (_, i) => i + 1).map((slot) => (
                         <div
                           key={slot}
-                          className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[8px] font-bold border transition-all ${
+                          className={`w-3.5 h-3.5 rounded-full flex items-center justify-center text-[11px] font-bold border transition-all ${
                             slot <= stamps
                               ? isReady
                                 ? 'bg-primary border-success/30 text-primary-foreground font-black'
@@ -750,15 +815,15 @@ const CRM = () => {
                         </div>
                       ))}
                       {target > 6 && (
-                        <span className="text-[9px] font-mono text-muted font-bold">+{target - 6}</span>
+                        <span className="text-[11px] font-mono text-muted font-bold">+{target - 6}</span>
                       )}
                     </div>
                     {isReady ? (
-                      <span className="text-[9px] font-black text-primary uppercase tracking-wider animate-pulse">
+                      <span className="text-[11px] font-black text-primary uppercase tracking-wider animate-pulse">
                         Siap Klaim!
                       </span>
                     ) : (
-                      <span className="text-[9px] font-mono text-muted">
+                      <span className="text-[11px] font-mono text-muted">
                         {stamps}/{target} Stamp
                       </span>
                     )}
@@ -777,7 +842,7 @@ const CRM = () => {
                     {formatRupiah(val || 0)}
                   </span>
                   {c.cafeSpent > 0 && (
-                    <span className="text-[10px] text-warning font-mono tabular-nums block" title="Belanja Cafe">
+                    <span className="text-[11px] text-warning font-mono tabular-nums block" title="Belanja Cafe">
                       + Cafe: {formatRupiah(c.cafeSpent)}
                     </span>
                   )}
@@ -805,7 +870,7 @@ const CRM = () => {
                       </button>
                     ) : (
                       <span
-                        className="p-1.5 rounded-lg bg-subsurface text-muted-dark border border-border flex items-center gap-1 text-[10px] cursor-not-allowed select-none whitespace-nowrap"
+                        className="p-1.5 rounded-lg bg-subsurface text-muted-dark border border-border flex items-center gap-1 text-[11px] cursor-not-allowed select-none whitespace-nowrap"
                         title="Nomor WhatsApp belum terdaftar di riwayat kendaraan"
                       >
                         <MessageSquare size={12} className="opacity-40" />
@@ -827,6 +892,7 @@ const CRM = () => {
             },
           ]}
         />
+        </div>
 
         {/* Pagination Bar */}
         {totalPages > 1 && (
@@ -858,7 +924,7 @@ const CRM = () => {
       {activeCustomer && (
         <div
           onClick={() => setSelectedCustomerPlat(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -868,11 +934,11 @@ const CRM = () => {
             <div className="px-5 py-3.5 border-b border-border shrink-0 bg-subsurface flex justify-between items-start">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className={`text-[9px] px-2.5 py-0.5 rounded-full font-bold uppercase border ${activeCustomer.segmentBadge}`}>
+                  <span className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase border ${activeCustomer.segmentBadge}`}>
                     {activeCustomer.rfm?.label || activeCustomer.segment}
                   </span>
                   {activeCustomer.loyalty?.isRewardReady && (
-                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-success-bg text-success border border-success/30 font-bold uppercase flex items-center gap-1">
+                    <span className="text-[11px] px-2 py-0.5 rounded-full bg-success-bg text-success border border-success/30 font-bold uppercase flex items-center gap-1">
                       <Gift size={10} /> Reward Siap Klaim
                     </span>
                   )}
@@ -939,7 +1005,7 @@ const CRM = () => {
                         <span className="text-sm font-black">
                           {isChecked ? '✓' : slot}
                         </span>
-                        <span className="text-[9px] font-bold uppercase mt-0.5 truncate max-w-full px-0.5">
+                        <span className="text-[11px] font-bold uppercase mt-0.5 truncate max-w-full px-0.5">
                           {isLastSlot ? '🎁 Hadiah' : `Cuci ${slot}`}
                         </span>
                       </div>
@@ -1029,7 +1095,7 @@ const CRM = () => {
                   <TableContainer className="border border-border rounded-xl max-h-44 overflow-y-auto">
                     <Table>
                       <TableHeader sticky>
-                        <TableRow className="bg-subsurface text-muted text-[10px] uppercase font-bold tracking-wider border-b border-border">
+                        <TableRow className="bg-subsurface text-muted text-[11px] uppercase font-bold tracking-wider border-b border-border">
                           <TableHead className="py-2 px-3">Layanan Cuci</TableHead>
                           <TableHead className="py-2 px-3">Waktu & Kru</TableHead>
                           <TableHead align="right" className="py-2 px-3">Tarif</TableHead>
@@ -1046,11 +1112,11 @@ const CRM = () => {
                             >
                               <TableCell className="py-2 px-3">
                                 <span className="font-bold text-foreground block">{v.paket}</span>
-                                <span className="text-[10px] text-muted">Ukuran: {v.ukuran}</span>
+                                <span className="text-[11px] text-muted">Ukuran: {v.ukuran}</span>
                               </TableCell>
                               <TableCell className="py-2 px-3 text-foreground">
                                 <span className="text-[11px] block">{v.tanggal} {v.jam ? `• Jam ${v.jam}` : ''}</span>
-                                <span className="text-[10px] text-muted-dark">Kru: {v.pencuci || '-'}</span>
+                                <span className="text-[11px] text-muted-dark">Kru: {v.pencuci || '-'}</span>
                               </TableCell>
                               <TableCell align="right" numeric className="py-2 px-3 font-mono font-bold text-primary tabular-nums">
                                 {formatRupiah(v.harga)}
@@ -1072,12 +1138,12 @@ const CRM = () => {
                       <FileText size={13} className="text-primary" />
                       Profil & Catatan Khusus
                     </span>
-                    <span className="text-[10px] text-muted-dark">Instruksi Kru Bay/Kasir</span>
+                    <span className="text-[11px] text-muted-dark">Instruksi Kru Bay/Kasir</span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div>
-                      <label className="text-[10px] text-muted block mb-1">Nama Pemilik:</label>
+                      <label className="text-[11px] text-muted block mb-1">Nama Pemilik:</label>
                       <input
                         type="text"
                         value={customerNameInput}
@@ -1087,7 +1153,7 @@ const CRM = () => {
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-muted block mb-1">No. WhatsApp:</label>
+                      <label className="text-[11px] text-muted block mb-1">No. WhatsApp:</label>
                       <input
                         type="text"
                         value={whatsappInput}
@@ -1099,7 +1165,7 @@ const CRM = () => {
                   </div>
 
                   <div>
-                    <label className="text-[10px] text-muted block mb-1">Catatan Handling / Alergi Parfum / Velg Khusus:</label>
+                    <label className="text-[11px] text-muted block mb-1">Catatan Handling / Alergi Parfum / Velg Khusus:</label>
                     <textarea
                       rows={2}
                       value={preferenceNoteInput}
@@ -1156,7 +1222,7 @@ const CRM = () => {
       {retentionTargetCustomer && (
         <div
           onClick={() => setRetentionTargetCustomer(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1165,7 +1231,7 @@ const CRM = () => {
             {/* Pinned Sticky Header */}
             <div className="px-5 py-3.5 border-b border-border shrink-0 bg-subsurface flex justify-between items-start">
               <div>
-                <span className="text-[9px] px-2 py-0.5 rounded-md bg-success-bg text-success border border-success/30 uppercase font-bold tracking-wider">
+                <span className="text-[11px] px-2 py-0.5 rounded-md bg-success-bg text-success border border-success/30 uppercase font-bold tracking-wider">
                   Smart Retention Assistant
                 </span>
                 <h3 className="text-lg font-black text-foreground mt-1">
@@ -1203,7 +1269,7 @@ const CRM = () => {
                       }`}
                     >
                       <p className="font-bold text-[11px] truncate">{tpl.title}</p>
-                      <p className="text-[10px] text-muted-dark line-clamp-1 mt-0.5">{tpl.description}</p>
+                      <p className="text-[11px] text-muted-dark line-clamp-1 mt-0.5">{tpl.description}</p>
                     </button>
                   ))}
                 </div>
@@ -1218,7 +1284,7 @@ const CRM = () => {
                     className="flex items-center gap-1 text-[11px] text-primary hover:text-primary font-semibold"
                     title="Generate ulang variasi kata Spintax"
                   >
-                    <Sparkles size={12} />
+                    <RotateCcw size={12} />
                     <span>Acak Variasi Kata (Spintax)</span>
                   </button>
                 </div>
@@ -1240,7 +1306,7 @@ const CRM = () => {
                     <CheckCircle2 size={13} className="text-primary" />
                     Pratinjau Pesan yang Akan Diterima Pelanggan:
                   </span>
-                  <span className="text-[10px] text-muted-dark font-mono">
+                  <span className="text-[11px] text-muted-dark font-mono">
                     {compiledPreview.length} Karakter
                   </span>
                 </div>
@@ -1288,7 +1354,7 @@ const CRM = () => {
       {showProgramConfigModal && (
         <div
           onClick={() => setShowProgramConfigModal(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -1388,7 +1454,7 @@ const CRM = () => {
 
                     {/* Preset Chips */}
                     <div className="flex items-center gap-1.5 pt-1">
-                      <span className="text-[10px] text-muted-dark font-semibold mr-1">Rekomendasi Cepat:</span>
+                      <span className="text-[11px] text-muted-dark font-semibold mr-1">Rekomendasi Cepat:</span>
                       {[3, 5, 8, 10].map(cnt => (
                         <button
                           key={cnt}
@@ -1503,7 +1569,7 @@ const CRM = () => {
                         <CheckCircle2 size={13} className="text-warning" />
                         Pratinjau Kartu Stamp Pelanggan:
                       </span>
-                      <span className="font-mono text-[10px] text-warning font-bold">
+                      <span className="font-mono text-[11px] text-warning font-bold">
                         Target: {editTargetStamps} Stamp
                       </span>
                     </div>
@@ -1528,7 +1594,7 @@ const CRM = () => {
                             }`}
                           >
                             <span className="text-xs font-black">{slot}</span>
-                            <span className="text-[8px] font-bold uppercase truncate max-w-full px-0.5 mt-0.5">
+                            <span className="text-[11px] font-bold uppercase truncate max-w-full px-0.5 mt-0.5">
                               {isLast ? '🎁 Klaim' : `Cuci ${slot}`}
                             </span>
                           </div>
@@ -1581,7 +1647,7 @@ const CRM = () => {
 
                     {/* Quick Preset Buttons */}
                     <div className="flex items-center gap-1.5 pt-1">
-                      <span className="text-[10px] text-muted-dark font-semibold mr-1">Preset Cepat:</span>
+                      <span className="text-[11px] text-muted-dark font-semibold mr-1">Preset Cepat:</span>
                       {[3, 5, 7, 10].map(v => (
                         <button
                           key={v}
@@ -1669,7 +1735,7 @@ const CRM = () => {
                         />
                         <span className="text-xs text-muted">Hari Terakhir</span>
                       </div>
-                      <p className="text-[10px] text-muted-dark">
+                      <p className="text-[11px] text-muted-dark">
                         Datang dalam ≤ {editActiveDays} hari dianggap pelanggan aktif rutin.
                       </p>
                     </div>
@@ -1691,7 +1757,7 @@ const CRM = () => {
                         />
                         <span className="text-xs text-muted">Hari Tanpa Cuci</span>
                       </div>
-                      <p className="text-[10px] text-muted-dark">
+                      <p className="text-[11px] text-muted-dark">
                         Tidak datang &gt; {editChurnDays} hari otomatis memicu status Berisiko Churn.
                       </p>
                     </div>
@@ -1746,7 +1812,7 @@ const CRM = () => {
                   {/* 5. Live Summary Box */}
                   <div className="p-3 rounded-xl bg-subsurface border border-border text-xs text-foreground space-y-1">
                     <span className="font-bold text-foreground flex items-center gap-1.5 text-[11px]">
-                      <Sparkles size={13} className="text-primary" />
+                      <Sliders size={13} className="text-primary" />
                       Ringkasan Kriteria Outlet Aktif:
                     </span>
                     <p className="text-[11px] text-muted leading-relaxed">
@@ -1793,6 +1859,16 @@ const CRM = () => {
           </div>
         </div>
       )}
+      <ConfirmDialog
+        open={showClaimConfirm}
+        onOpenChange={setShowClaimConfirm}
+        title="Konfirmasi Klaim Reward?"
+        description={activeCustomer ? `Klaim reward "${activeCustomer.loyalty?.rewardTitle || programSettings.reward_title || 'Gratis Hadiah Loyalty'}" untuk kendaraan ${activeCustomer.plat}?` : ''}
+        confirmLabel="Klaim Reward"
+        variant="primary"
+        loading={claimingReward}
+        onConfirm={executeClaimReward}
+      />
     </div>
   )
 }

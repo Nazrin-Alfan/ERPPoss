@@ -155,7 +155,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
   }
 
   const modalMarkup = (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs animate-fade-in">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 animate-fade-in">
       <div
         ref={dialogRef}
         tabIndex={-1}

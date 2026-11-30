@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { Users, Printer, Sparkles, X, Car, DollarSign, CheckCircle2 } from 'lucide-react'
+import { Users, Printer, X, Car, DollarSign, CheckCircle2 } from 'lucide-react'
 import { formatRupiah } from '../../utils/helpers'
 
 export default function CrewDailyCommissionModal({
@@ -22,7 +22,7 @@ export default function CrewDailyCommissionModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] animate-fade-in">
       <div className="w-full max-w-2xl bg-surface border border-border rounded-3xl p-6 shadow-2xl relative max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between pb-3 border-b border-border shrink-0">

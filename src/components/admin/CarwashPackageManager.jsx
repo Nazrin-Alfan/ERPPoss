@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import {
-  Sparkles,
   Plus,
   Edit3,
   Trash2,
@@ -284,7 +283,7 @@ const CarwashPackageManager = ({
         <div>
           <h3 className="text-base sm:text-lg font-black text-foreground flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-primary-soft text-primary-soft-foreground border border-primary/30">
-              <Sparkles size={18} />
+              <Car size={18} />
             </div>
             <span>Master Paket & Tarif Cuci Mobil</span>
           </h3>
@@ -443,7 +442,7 @@ const CarwashPackageManager = ({
 
       {/* Modal Add / Edit */}
       {isModalOpen && (
-        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] transition-[left] duration-200 z-50 flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
           <div className="bg-surface border border-border shadow-sm w-full max-w-xl p-6 rounded-2xl my-8 shadow-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center pb-4 border-b border-border">
               <div className="flex items-center gap-2">

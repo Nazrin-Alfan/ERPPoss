@@ -3,9 +3,8 @@ import { createPortal } from 'react-dom'
 import { supabase, isCloudBackend } from '../../supabaseClient'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
-import RelayLogo from '../../components/brand/RelayLogo'
 import { DEFAULT_TENANT_ID } from '../../constants/erpConfig'
-import { ROLES, isCashier } from '../../constants/roles'
+import { ROLES, isCashier, hasPermission } from '../../constants/roles'
 import { isMerchandiseCategory, EXPENSE_CATEGORIES } from '../../constants/transactionConstants'
 import {
   Plus,
@@ -46,6 +45,9 @@ import CustomerLoyaltyBanner from '../../components/pos/CustomerLoyaltyBanner'
 import VoidReasonModal from '../../components/pos/VoidReasonModal'
 import ShiftClosingModal from '../../components/pos/ShiftClosingModal'
 import CrewDailyCommissionModal from '../../components/pos/CrewDailyCommissionModal'
+import StartingCapitalDialog from '../../components/pos/StartingCapitalDialog'
+import PosTopHeaderBar from '../../components/pos/PosTopHeaderBar'
+import PosAlertConfirmDialog from '../../components/pos/PosAlertConfirmDialog'
 import {
   upsertCRMCustomerProfile
 } from '../../services/crmService'
@@ -198,6 +200,10 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   const { user, profile, activeTenant } = useAuth()
   const { isDark } = useTheme()
   const effectiveTenantId = activeTenant?.id || profile?.tenant_id || DEFAULT_TENANT_ID
+  const currentPosRole = profile?.role || user?.role || ROLES.KASIR
+  const roleOverrides = activeTenant?.role_overrides || null
+  const canVoidPaidTransaction = hasPermission(currentPosRole, 'CAN_VOID_PAID_TRANSACTION', roleOverrides)
+  const canViewInventoryStock = hasPermission(currentPosRole, 'CAN_VIEW_INVENTORY_STOCK', roleOverrides)
   const features = getTenantFeatures(forcedBusinessType || activeTenant?.business_type)
   const defaultTab = features.isCarwashOnly ? 'carwash' : 'cafe'
   const [activeTab, setActiveTab] = useState(defaultTab)
@@ -325,6 +331,33 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
   // Custom Alert / Confirm Modal State
   const [customAlert, setCustomAlert] = useState(null)
+  const searchInputRef = useRef(null)
+  const checkoutBtnRef = useRef(null)
+
+  // Keyboard shortcuts for power-user cashiers: F2 or '/' focuses search, F4 triggers checkout, Esc closes popovers
+  useEffect(() => {
+    const handlePosKeyDown = (e) => {
+      const tag = String(e.target?.tagName || '').toLowerCase()
+      const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable
+      if (e.key === 'F2' || (e.key === '/' && !isTyping)) {
+        if (activeTab === 'cafe' && searchInputRef.current) {
+          e.preventDefault()
+          searchInputRef.current.focus()
+        }
+      } else if (e.key === 'F4') {
+        if (!showModalModal && !customAlert && !activeNoteMenu && checkoutBtnRef.current && !checkoutBtnRef.current.disabled) {
+          e.preventDefault()
+          checkoutBtnRef.current.click()
+        }
+      } else if (e.key === 'Escape') {
+        if (showCashOpsMenu) setShowCashOpsMenu(false)
+        if (showCashDrawerDetail) setShowCashDrawerDetail(false)
+        if (activeNoteMenu) setActiveNoteMenu(null)
+      }
+    }
+    window.addEventListener('keydown', handlePosKeyDown)
+    return () => window.removeEventListener('keydown', handlePosKeyDown)
+  }, [activeTab, showModalModal, customAlert, activeNoteMenu, showCashOpsMenu, showCashDrawerDetail])
 
   const showAlert = (message, title = 'Informasi') => {
     return new Promise((resolve) => {
@@ -777,8 +810,8 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     try {
       setInventoryLoading(true)
       let rawData = null
-      const currentRole = profile?.role || user?.role || 'Kasir'
-      const canViewCost = currentRole === 'Super Admin' || currentRole === 'Owner' || currentRole === 'Admin' || currentRole === 'Staff Kantor'
+      const currentRole = profile?.role || user?.role || ROLES.KASIR
+      const canViewCost = hasPermission(currentRole, 'CAN_VIEW_INVENTORY_COST', activeTenant?.role_overrides)
 
       // P1-05 & Finding 1: Kasir/Kru reads inventory via safe projection fn_get_pos_inventory_stock to avoid RLS block
       if (!canViewCost && typeof supabase.rpc === 'function') {
@@ -1251,6 +1284,10 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   }
 
   const handleCancelPaidTransaction = (txOrId) => {
+    if (!canVoidPaidTransaction) {
+      setError('Pembatalan (VOID) transaksi yang sudah lunas memerlukan izin Admin Cabang atau Owner.')
+      return
+    }
     const txObj = typeof txOrId === 'object' && txOrId !== null
       ? txOrId
       : todayTransactions.find((t) => t.id === txOrId || t.id_struk === txOrId) || { id_struk: txOrId, total_tagihan: 0 }
@@ -1313,9 +1350,10 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
   const handleSaveStartingCapital = async (e) => {
     e.preventDefault()
-    const amount = parseFloat(startingCapitalInput)
+    const raw = String(startingCapitalInput ?? '').trim()
+    const amount = raw === '' ? NaN : parseFloat(raw)
     if (isNaN(amount) || amount < 0) {
-      return setError('Modal awal harus berupa angka positif.')
+      return setError('Masukkan nominal modal awal (minimal Rp 0).')
     }
     setLoading(true)
     setError('')
@@ -1952,272 +1990,30 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   const isOrderTab = activeTab === 'cafe' || activeTab === 'carwash' || activeTab === 'merchandise'
 
   return (
-    <div className="p-2 sm:p-4 md:pb-6 flex flex-col max-w-7xl mx-auto min-h-[calc(100vh-4rem)] w-full max-w-full min-w-0 overflow-x-hidden space-y-3">
+    <div className="p-2 pb-28 sm:p-4 sm:pb-28 md:pb-6 flex flex-col max-w-7xl mx-auto min-h-[calc(100vh-4rem)] w-full max-w-full min-w-0 overflow-x-hidden space-y-3">
       {/* 1. TOP HEADER FULL-WIDTH (BEBAS DARI SCROLL SAMPING & TAMPIL 100% LEGA) */}
       <div className="bg-surface border border-border p-2.5 sm:px-3.5 sm:py-2.5 rounded-xl flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 shrink-0 relative z-[25] w-full max-w-full shadow-sm">
-        {/* Sisi Kiri: Navigasi Tabs Lengkap */}
-        <div className="flex items-center gap-1.5 w-full xl:w-auto min-w-0">
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-nowrap overscroll-x-contain shrink min-w-0">
-            {/* Grup 1: Penjualan / Transaksi Langsung */}
-            <div className="flex items-center gap-1 bg-subsurface p-1 rounded-xl border border-border shrink-0">
-              {features.hasCafe && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('cafe')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs transition-all shrink-0 ${
-                    activeTab === 'cafe'
-                      ? 'bg-primary text-primary-foreground shadow-sm'
-                      : 'text-muted hover:text-foreground'
-                  }`}
-                >
-                  <Coffee size={14} />
-                  <span>Cafe</span>
-                </button>
-              )}
-              {features.hasCarwash && (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('carwash')}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs transition-all shrink-0 ${
-                    activeTab === 'carwash'
-                      ? 'bg-primary text-primary-foreground shadow-sm'
-                      : 'text-muted hover:text-foreground'
-                  }`}
-                >
-                  <Car size={14} />
-                  <span>Carwash</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setActiveTab('merchandise')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs transition-all shrink-0 ${
-                  activeTab === 'merchandise'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted hover:text-foreground'
-                }`}
-              >
-                <ShoppingBag size={14} />
-                <span>Merchandise</span>
-              </button>
-            </div>
-
-            <span className="text-border font-mono px-0.5 shrink-0">|</span>
-
-            {/* Grup 2: Audit & Monitoring Lapangan */}
-            <div className="flex items-center gap-1 bg-subsurface p-1 rounded-xl border border-border shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveTab('pending')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-bold text-xs transition-all shrink-0 border ${
-                  activeTab === 'pending'
-                    ? 'bg-warning-bg text-warning border-warning/40 shadow-sm'
-                    : 'border-transparent text-muted hover:text-foreground'
-                }`}
-              >
-                <ShoppingCart size={13} />
-                <span className="whitespace-nowrap">Bon Pending</span>
-                {pendingBills.length > 0 && (
-                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black tabular-nums ${
-                    activeTab === 'pending' ? 'bg-warning text-ink-foreground' : 'bg-warning-bg text-warning'
-                  }`}>
-                    {pendingBills.length}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('history')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-bold text-xs transition-all shrink-0 ${
-                  activeTab === 'history'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted hover:text-foreground'
-                }`}
-              >
-                <History size={13} />
-                <span className="whitespace-nowrap">Riwayat</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black tabular-nums ${
-                  activeTab === 'history' ? 'bg-primary-hover text-primary-foreground' : 'bg-surface text-muted border border-border'
-                }`}>
-                  {todayTransactions.length}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('inventory')}
-                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg font-bold text-xs transition-all shrink-0 ${
-                  activeTab === 'inventory'
-                    ? 'bg-primary text-primary-foreground shadow-sm'
-                    : 'text-muted hover:text-foreground'
-                }`}
-              >
-                <Boxes size={13} />
-                <span className="whitespace-nowrap">Stok Gudang</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-black tabular-nums ${
-                  activeTab === 'inventory' ? 'bg-primary-hover text-primary-foreground' : 'bg-surface text-muted border border-border'
-                }`}>
-                  {inventoryList.length}
-                </span>
-              </button>
-            </div>
-          </div>
-
-          <span className="text-border font-mono px-0.5 shrink-0 hidden xl:inline">|</span>
-
-          {/* Grup 3: Dropdown Operasional Kas & Shift (DI LUAR overflow-x-auto) */}
-          <div className="relative shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowCashOpsMenu(!showCashOpsMenu)}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg font-bold text-xs transition-all border shrink-0 ${
-                activeTab === 'expense' || activeTab === 'exchange'
-                  ? 'bg-destructive-bg text-destructive border-destructive/40'
-                  : 'bg-surface text-foreground hover:bg-surface-hover border-border hover:border-border-hover'
-              }`}
-              title="Operasional Laci Kasir & Pergantian Shift"
-            >
-              <TrendingDown size={13} className="text-destructive" />
-              <span className="whitespace-nowrap">
-                {activeTab === 'expense' ? 'Pengeluaran' : activeTab === 'exchange' ? 'Tukar Uang' : 'Shift & Kas'}
-              </span>
-              <ChevronDown size={12} className={`transition-transform ${showCashOpsMenu ? 'rotate-180' : ''}`} />
-            </button>
-
-            {showCashOpsMenu && (
-              <>
-                <div className="fixed inset-0 z-10 bg-transparent" onClick={() => setShowCashOpsMenu(false)} />
-                <div className="absolute right-0 xl:left-0 top-full mt-2 w-52 bg-surface border border-border rounded-xl p-1.5 shadow-2xl z-20 space-y-1 animate-slide-up">
-                  <button
-                    type="button"
-                    onClick={() => { setActiveTab('expense'); setShowCashOpsMenu(false); }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-left transition-colors ${
-                      activeTab === 'expense' ? 'bg-destructive-bg text-destructive' : 'text-foreground hover:bg-subsurface'
-                    }`}
-                  >
-                    <TrendingDown size={14} className="text-destructive" />
-                    <span>Catat Pengeluaran Kas</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => { setActiveTab('exchange'); setShowCashOpsMenu(false); }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-left transition-colors ${
-                      activeTab === 'exchange' ? 'bg-primary-soft text-primary-soft-foreground' : 'text-foreground hover:bg-subsurface'
-                    }`}
-                  >
-                    <RefreshCw size={14} className="text-primary" />
-                    <span>Tukar Uang / Tarik Kas</span>
-                  </button>
-
-                  <div className="border-t border-border my-1" />
-
-                  <button
-                    type="button"
-                    onClick={() => { setShowCashOpsMenu(false); handleTutupKasir(); }}
-                    className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-left text-destructive hover:bg-destructive-bg transition-colors"
-                  >
-                    <AlertCircle size={14} />
-                    <span>Tutup Shift Kasir</span>
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-        {/* Sisi Kanan: Kasir Aktif & Status Laci Kas Ringkas */}
-        <div className="flex items-center gap-2 shrink-0 w-full xl:w-auto justify-between xl:justify-end pt-1.5 xl:pt-0 border-t border-border/50 xl:border-t-0">
-          {/* Status Akun Kasir Login & Shift */}
-          <div className="flex items-center gap-1.5 bg-subsurface border border-border rounded-xl px-2.5 py-1 text-xs">
-            <span className="w-2 h-2 rounded-full bg-success animate-pulse shrink-0"></span>
-            <span className="text-muted-dark text-[10px] font-semibold hidden sm:inline uppercase tracking-wider">Kasir:</span>
-            <span className="font-bold text-foreground uppercase text-xs tracking-wide">
-              {profile?.nama || selectedCashier || 'KASIR'}
-            </span>
-            <span className="text-border font-mono">|</span>
-            <span className="text-primary-soft-foreground font-bold font-mono text-[11px] bg-primary-soft px-1.5 py-0.5 rounded border border-primary/20">
-              {getShiftForCashier(profile?.nama || selectedCashier)}
-            </span>
-          </div>
-
-          {/* Pill Saldo Laci Kasir (Interactive Popover) */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => {
-                if (!showCashDrawerDetail) {
-                  fetchCashierCash()
-                }
-                setShowCashDrawerDetail(!showCashDrawerDetail)
-              }}
-              className="flex items-center gap-2 bg-subsurface hover:bg-surface-hover border border-border rounded-lg px-2.5 py-1 text-xs transition-colors"
-              title="Klik untuk melihat rincian modal & arus kas laci"
-            >
-              <Wallet size={13} className="text-primary" />
-              <span className="font-bold text-foreground font-mono text-xs tabular-nums">
-                {formatRupiah(todayStartingCapital + cashierCash.todayIn - cashierCash.todayOut - (cashierCash.todayExchangeOut || 0))}
-              </span>
-              <ChevronDown size={12} className={`text-muted-dark transition-transform ${showCashDrawerDetail ? 'rotate-180' : ''}`} />
-            </button>
-
-            {/* Popover Rincian Arus Kas */}
-            {showCashDrawerDetail && (
-              <>
-                <div
-                  className="fixed inset-0 z-10 bg-black/40 backdrop-blur-[0.5px]"
-                  onClick={() => setShowCashDrawerDetail(false)}
-                />
-                <div className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-2rem)] bg-surface border border-border rounded-xl p-3.5 shadow-2xl z-20 space-y-2.5 animate-slide-up">
-                  <div className="flex items-center justify-between border-b border-border pb-2">
-                    <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                      <Wallet size={14} className="text-primary" />
-                      Rincian Uang Kasir
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Tutup rincian uang kasir"
-                      onClick={() => setShowCashDrawerDetail(false)}
-                      className="w-7 h-7 rounded-lg flex items-center justify-center text-muted-dark hover:text-foreground hover:bg-subsurface transition-colors"
-                    >
-                      <X size={14} />
-                    </button>
-                  </div>
-                  <div className="space-y-1.5 text-xs">
-                    <div className="flex justify-between items-center text-muted">
-                      <span>Modal Awal</span>
-                      <span className="font-mono text-foreground font-bold tabular-nums">{formatRupiah(todayStartingCapital)}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-muted">
-                      <span>Uang Masuk (Cash)</span>
-                      <span className="font-mono text-success font-bold tabular-nums">+{formatRupiah(cashierCash.todayIn)}</span>
-                    </div>
-                    <div className="flex justify-between items-center text-muted">
-                      <span>Uang Keluar (Cash)</span>
-                      <span className="font-mono text-destructive font-bold tabular-nums">-{formatRupiah(cashierCash.todayOut)}</span>
-                    </div>
-                    {(cashierCash.todayExchangeOut || 0) > 0 && (
-                      <div className="flex justify-between items-center text-muted">
-                        <span>Tukar Uang (Cash Keluar)</span>
-                        <span className="font-mono text-warning font-bold tabular-nums">-{formatRupiah(cashierCash.todayExchangeOut)}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between items-center text-muted">
-                      <span>Total QRIS Masuk</span>
-                      <span className="font-mono text-primary font-bold tabular-nums">{formatRupiah(cashierCash.todayQRIS)}</span>
-                    </div>
-                    <div className="border-t border-border pt-1.5 flex justify-between items-center font-bold text-foreground">
-                      <span>Sisa Fisik di Laci</span>
-                      <span className="font-mono text-primary font-black tabular-nums">
-                        {formatRupiah(todayStartingCapital + cashierCash.todayIn - cashierCash.todayOut - (cashierCash.todayExchangeOut || 0))}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <PosTopHeaderBar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          features={features}
+          pendingBills={pendingBills}
+          todayTransactions={todayTransactions}
+          inventoryList={inventoryList}
+          showCashOpsMenu={showCashOpsMenu}
+          setShowCashOpsMenu={setShowCashOpsMenu}
+          handleTutupKasir={handleTutupKasir}
+          profile={profile}
+          selectedCashier={selectedCashier}
+          getShiftForCashier={getShiftForCashier}
+          showCashDrawerDetail={showCashDrawerDetail}
+          setShowCashDrawerDetail={setShowCashDrawerDetail}
+          fetchCashierCash={fetchCashierCash}
+          todayStartingCapital={todayStartingCapital}
+          cashierCash={cashierCash}
+          formatRupiah={formatRupiah}
+          canViewInventoryStock={canViewInventoryStock}
+        />
       </div>
 
       {/* 2. AREA KERJA UTAMA: 2-KOLOM SAAT JUALAN, FULL-WIDTH SAAT AUDIT/MONITORING */}
@@ -2232,12 +2028,13 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                 <div className="relative">
                   <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark" size={16} />
                   <input
+                    ref={searchInputRef}
                     type="text"
                     aria-label="Cari menu cafe"
-                    placeholder="Cari makanan, minuman, atau paket bundling..."
+                    placeholder="Cari makanan, minuman, atau paket bundling... (F2)"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full min-h-[44px] pl-10 pr-4 py-2.5 bg-subsurface border border-border rounded-xl text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring text-base sm:text-sm"
+                    className="w-full min-h-[44px] pl-10 pr-4 py-2.5 bg-subsurface border border-border-hover rounded-xl text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring text-base"
                   />
                 </div>
 
@@ -2302,7 +2099,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent pointer-events-none z-[2]"></div>
 
                       {/* Kategori Badge di sudut kiri atas */}
-                      <span className={`absolute top-2 left-2 text-[10px] px-2 py-0.5 rounded-full font-extrabold uppercase backdrop-blur-md shadow-sm z-[5] ${
+                      <span className={`absolute top-2 left-2 text-[11px] px-2 py-0.5 rounded-full font-extrabold uppercase shadow-sm z-[5] ${
                         menu.is_bundling
                           ? 'bg-destructive-solid text-white'
                           : theme.badgeBg
@@ -2633,7 +2430,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
                 {/* Total Tarif Carwash */}
                 <div className="flex flex-col justify-end p-3.5 rounded-xl bg-subsurface border border-border">
-                  <span className="text-[10px] uppercase tracking-wider font-bold text-muted-dark">Estimasi Tarif Cuci</span>
+                  <span className="text-xs font-semibold text-muted-dark">Estimasi Tarif Cuci</span>
                   <span className="text-2xl font-black font-mono text-foreground mt-0.5 tabular-nums">{formatRupiah(carwashForm.harga)}</span>
                 </div>
 
@@ -2644,7 +2441,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                       <Search size={14} className="text-primary" />
                       <span>Inspeksi Walkaround & Kondisi Masuk</span>
                     </span>
-                    <span className="text-[10px] text-muted-dark font-medium">Cegah komplain baret/barang</span>
+                    <span className="text-[11px] text-muted-dark font-medium">Cegah komplain baret/barang</span>
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -2656,7 +2453,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                             key={cond}
                             type="button"
                             onClick={() => setCarwashForm(prev => ({ ...prev, kondisi_bodi: cond }))}
-                            className={`min-h-[38px] py-1.5 px-2 rounded-lg text-[10px] font-bold transition-all border ${
+                            className={`min-h-[38px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all border ${
                               carwashForm.kondisi_bodi === cond
                                 ? 'bg-warning-bg text-warning border-warning/40 shadow-xs'
                                 : 'bg-subsurface text-muted border-border hover:text-foreground'
@@ -2676,7 +2473,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                             key={val}
                             type="button"
                             onClick={() => setCarwashForm(prev => ({ ...prev, barang_berharga: val }))}
-                            className={`min-h-[38px] py-1.5 px-2 rounded-lg text-[10px] font-bold transition-all border ${
+                            className={`min-h-[38px] py-1.5 px-2 rounded-lg text-[11px] font-bold transition-all border ${
                               carwashForm.barang_berharga === val
                                 ? 'bg-success-bg text-success border-success/40 shadow-xs'
                                 : 'bg-subsurface text-muted border-border hover:text-foreground'
@@ -2717,7 +2514,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                         type="button"
                         data-testid="add-carwash-to-cart-btn"
                         onClick={handleAddCarwashToCart}
-                        className="min-h-[44px] px-5 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-full text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-xs transition-all active:scale-[0.98] cursor-pointer"
+                        className="w-full sm:w-auto min-h-[44px] px-5 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-lg btn-tactile-primary text-xs sm:text-sm flex items-center justify-center gap-1.5 transition-all cursor-pointer"
                       >
                         <Plus size={15} />
                         <span>Tambah ke Struk</span>
@@ -2732,7 +2529,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                           type="button"
                           data-testid="remove-carwash-from-cart-btn"
                           onClick={handleRemoveCarwashFromCart}
-                          className="min-h-[44px] px-4 bg-destructive-bg hover:opacity-90 border border-destructive/30 text-destructive font-bold rounded-full text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
+                          className="min-h-[44px] px-4 bg-destructive-bg hover:opacity-90 border border-destructive/30 text-destructive font-bold rounded-lg text-xs flex items-center justify-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
                         >
                           <Trash2 size={14} />
                           <span>Hapus dari Struk</span>
@@ -2859,11 +2656,11 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                           <span className="font-mono text-sm font-black text-primary uppercase">
                             #{bill.id.substring(0, 8)}
                           </span>
-                          <span className="text-[10px] bg-surface border border-border text-muted px-2 py-0.5 rounded font-bold">
+                          <span className="text-[11px] bg-surface border border-border text-muted px-2 py-0.5 rounded font-bold">
                             Kasir: {bill.kasir}
                           </span>
-                          <span className="text-[10px] text-muted-dark">{dateStr}</span>
-                          <span className="text-[9px] bg-warning-bg text-warning border border-warning/30 px-1.5 py-0.5 rounded font-extrabold uppercase">
+                          <span className="text-[11px] text-muted-dark">{dateStr}</span>
+                          <span className="text-[11px] bg-warning-bg text-warning border border-warning/30 px-1.5 py-0.5 rounded font-extrabold uppercase">
                             PENDING
                           </span>
                         </div>
@@ -3104,14 +2901,14 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                           <span className="font-mono text-xs font-bold text-muted uppercase">
                             #{tx.id.substring(0, 8)}
                           </span>
-                          <span className="text-[10px] bg-surface border border-border text-muted px-2 py-0.5 rounded font-bold">
+                          <span className="text-[11px] bg-surface border border-border text-muted px-2 py-0.5 rounded font-bold">
                             {tx.kasir}
                           </span>
-                          <span className="text-[10px] text-muted-dark font-medium flex items-center gap-1 font-mono tabular-nums">
+                          <span className="text-[11px] text-muted-dark font-medium flex items-center gap-1 font-mono tabular-nums">
                             <Clock size={11} />
                             <span>{tx.jam || '00:00'}</span>
                           </span>
-                          <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase border ${isSelesai
+                          <span className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded uppercase border ${isSelesai
                             ? 'bg-success-bg text-success border-success/30'
                             : tx.status_bayar === 'Batal'
                               ? 'bg-destructive-bg text-destructive border-destructive/30'
@@ -3119,7 +2916,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                             }`}>
                             {tx.status_bayar}
                           </span>
-                          <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border ${isCash
+                          <span className={`text-[11px] font-bold px-1.5 py-0.5 rounded uppercase border ${isCash
                             ? 'bg-primary-soft text-primary-soft-foreground border-primary/30'
                             : 'bg-success-bg text-success border-success/30'
                             }`}>
@@ -3193,7 +2990,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                                   })
                               setActiveReceipt(receipt)
                             }}
-                            className="min-h-[34px] px-2.5 py-1 bg-surface hover:bg-surface-hover border border-border text-foreground font-bold rounded-lg text-[10px] transition-colors flex items-center gap-1 shadow-sm"
+                            className="min-h-[34px] px-2.5 py-1 bg-surface hover:bg-surface-hover border border-border text-foreground font-bold rounded-lg text-[11px] transition-colors flex items-center gap-1 shadow-sm"
                             title="Cetak Struk Thermal atau Kirim WhatsApp"
                           >
                             <Printer size={11} className={isSelesai ? 'text-primary' : 'text-warning'} />
@@ -3210,7 +3007,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                                 nominal_cash: tx.nominal_cash,
                                 nominal_qris: tx.nominal_qris
                               })}
-                              className="min-h-[34px] px-2.5 py-1 bg-primary-soft hover:bg-primary/20 text-primary-soft-foreground border border-primary/30 font-bold rounded-lg text-[10px] transition-colors"
+                              className="min-h-[34px] px-2.5 py-1 bg-primary-soft hover:bg-primary/20 text-primary-soft-foreground border border-primary/30 font-bold rounded-lg text-[11px] transition-colors"
                             >
                               Edit
                             </button>
@@ -3224,7 +3021,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                                   setSettlePaymentMethod(paymentMethods[0]?.nama || 'CASH')
                                   setSettleCashReceived('')
                                 }}
-                                className="min-h-[34px] px-2.5 py-1 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-full text-[10px] transition-colors flex items-center gap-1"
+                                className="min-h-[34px] px-2.5 py-1 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-full text-[11px] transition-colors flex items-center gap-1"
                               >
                                 <Check size={10} />
                                 Lunasi
@@ -3232,17 +3029,17 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                               <button
                                 type="button"
                                 onClick={() => handleCancelBill(tx.id)}
-                                className="min-h-[34px] px-2.5 py-1 bg-destructive-bg hover:opacity-90 border border-destructive/30 text-destructive font-bold rounded-lg text-[10px] transition-colors"
+                                className="min-h-[34px] px-2.5 py-1 bg-destructive-bg hover:opacity-90 border border-destructive/30 text-destructive font-bold rounded-lg text-[11px] transition-colors"
                               >
                                 Batalkan
                               </button>
                             </>
                           )}
-                          {isSelesai && tx.status_bayar === 'Selesai' && (
+                          {isSelesai && tx.status_bayar === 'Selesai' && canVoidPaidTransaction && (
                             <button
                               type="button"
                               onClick={() => handleCancelPaidTransaction(tx)}
-                              className="min-h-[34px] px-2.5 py-1 bg-destructive-bg hover:opacity-90 border border-destructive/30 text-destructive font-bold rounded-lg text-[10px] transition-colors"
+                              className="min-h-[34px] px-2.5 py-1 bg-destructive-bg hover:opacity-90 border border-destructive/30 text-destructive font-bold rounded-lg text-[11px] transition-colors"
                             >
                               Batalkan
                             </button>
@@ -3693,7 +3490,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                         <Package size={14} />
                         Sinkronisasi Stok Gudang (Bahan Baku)
                       </span>
-                      <span className="text-[10px] text-muted font-medium">
+                      <span className="text-[11px] text-muted font-medium">
                         * Otomatis menambah stok di sistem inventori
                       </span>
                     </div>
@@ -3779,7 +3576,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
               {(String(posExpenseForm.kategori || '').toLowerCase().includes('casbon') || 
                 String(posExpenseForm.kategori || '').toLowerCase().includes('kasbon') || 
                 String(posExpenseForm.kategori || '').toLowerCase().includes('paketan')) && (
-                <p className="text-[10px] text-warning font-medium italic">
+                <p className="text-[11px] text-warning font-medium italic">
                   * Catatan: Input satu per satu per karyawan jika kasbon/ambil paketan diwakili atau diambil oleh lebih dari 1 orang.
                 </p>
               )}
@@ -3835,7 +3632,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                   {
                     key: 'jenis',
                     label: 'Unit',
-                    className: 'uppercase font-bold text-[10px] text-muted',
+                    className: 'uppercase font-bold text-[11px] text-muted',
                     render: (val) => val?.replace('pengeluaran ', '') || 'Cafe',
                   },
                   {
@@ -4069,10 +3866,11 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                 <div className="relative">
                   <input
                     type="text"
+                    aria-label={orderType === 'DINE IN' ? 'Nomor Meja atau Akrilik' : 'Nama atau Panggilan Pembungkus'}
                     placeholder={orderType === 'DINE IN' ? "No. Meja / No. Akrilik / Pager (Cth: #12)" : "Nama / Panggilan Pembungkus"}
                     value={tableOrQueueNumber}
                     onChange={(e) => setTableOrQueueNumber(e.target.value)}
-                    className="w-full min-h-[38px] bg-surface border border-border rounded-lg px-2.5 py-1.5 text-base sm:text-xs text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring"
+                    className="w-full min-h-[44px] bg-surface border border-border-hover rounded-lg px-3 py-2 text-base text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring"
                   />
                 </div>
               </div>
@@ -4094,9 +3892,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                 <div className="flex justify-between items-start gap-2">
                   <div className="overflow-hidden min-w-0">
                     <h5 className="font-bold text-xs text-foreground truncate">{item.nama_menu}</h5>
-                    <span className="text-[10px] text-foreground font-mono font-bold tabular-nums">{formatRupiah(item.harga)}</span>
+                    <span className="text-[11px] text-foreground font-mono font-bold tabular-nums">{formatRupiah(item.harga)}</span>
                     {item.catatan && (
-                      <div className="mt-1 flex items-center gap-1 text-[10px] text-warning bg-warning-bg px-1.5 py-0.5 rounded border border-warning/30">
+                      <div className="mt-1 flex items-center gap-1 text-[11px] text-warning bg-warning-bg px-1.5 py-0.5 rounded border border-warning/30">
                         <FileText size={10} className="shrink-0" />
                         <span className="truncate">{item.catatan}</span>
                       </div>
@@ -4109,16 +3907,16 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                         setActiveNoteMenu(item.nama_menu)
                         setActiveNoteText(item.catatan || '')
                       }}
-                      className="min-h-[34px] px-2 py-1 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-[10px] font-semibold transition-colors"
+                      className="min-h-[34px] px-2 py-1 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-[11px] font-semibold transition-colors"
                       title="Tambah Catatan Rasa"
                     >
                       {item.catatan ? 'Edit Rasa' : '+ Catatan'}
                     </button>
-                    <button
+                      <button
                       type="button"
                       aria-label={`Kurangi ${item.nama_menu}`}
                       onClick={() => updateQty(item.nama_menu, -1)}
-                      className="w-8 h-8 rounded-full bg-surface hover:bg-surface-hover border border-border text-foreground flex items-center justify-center transition-colors font-bold text-xs tap-tactile"
+                      className="w-8 h-8 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground flex items-center justify-center transition-colors font-bold text-xs tap-tactile"
                     >
                       <Minus size={13} strokeWidth={2} />
                     </button>
@@ -4127,7 +3925,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                       type="button"
                       aria-label={`Tambah ${item.nama_menu}`}
                       onClick={() => updateQty(item.nama_menu, 1)}
-                      className="w-8 h-8 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground flex items-center justify-center transition-colors font-bold text-xs tap-tactile"
+                      className="w-8 h-8 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground btn-tactile-primary flex items-center justify-center transition-colors font-bold text-xs"
                     >
                       <Plus size={13} strokeWidth={2} />
                     </button>
@@ -4150,15 +3948,15 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
               <div className="p-3 rounded-xl bg-subsurface border border-border hover:border-border-hover transition-all relative">
                 <div className="flex justify-between items-start">
                   <div>
-                    <span className="text-[9px] bg-primary-soft text-primary-soft-foreground border border-primary/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">Carwash</span>
+                    <span className="text-[11px] bg-primary-soft text-primary-soft-foreground border border-primary/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">Carwash</span>
                     <h5 className="font-bold text-xs text-foreground mt-1.5">{carwashForm.paket}</h5>
                     <div className="flex items-center gap-1.5 mt-1 font-mono text-xs flex-wrap">
                       {carwashForm.platNomor ? (
-                        <span className="font-extrabold text-foreground bg-surface px-2 py-0.5 rounded border border-border">
+                        <span className="license-plate-badge text-xs">
                           {carwashForm.platNomor}
                         </span>
                       ) : (
-                        <span className="text-[10px] text-destructive font-bold bg-destructive-bg px-2 py-0.5 rounded border border-destructive/30 inline-flex items-center gap-1">
+                        <span className="text-[11px] text-destructive font-bold bg-destructive-bg px-2 py-0.5 rounded border border-destructive/30 inline-flex items-center gap-1">
                           <AlertTriangle size={11} />
                           <span>Plat Belum Diisi</span>
                         </span>
@@ -4176,7 +3974,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                     <Trash2 size={13} />
                   </button>
                 </div>
-                <div className="mt-2.5 flex justify-between items-center border-t border-border pt-2 text-[10px] text-muted">
+                <div className="mt-2.5 flex justify-between items-center border-t border-border pt-2 text-[11px] text-muted">
                   <span>Pencuci: {carwashForm.anggota1} {carwashForm.anggota2 && `+ ${carwashForm.anggota2}`}</span>
                   <span className="font-mono font-bold text-foreground text-xs tabular-nums">{formatRupiah(carwashForm.harga)}</span>
                 </div>
@@ -4184,8 +3982,8 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
             )}
           </div>
 
-        {/* Ringkasan & Checkout Button */}
-        <div className="border-t border-border pt-3 mt-3 space-y-3">
+        {/* Ringkasan & Checkout Button (Ticket Stub) */}
+        <div className="ticket-divider pt-3 mt-3 space-y-3">
           <div className="space-y-1.5 text-xs text-muted">
             {cart.length > 0 && (
               <div className="flex justify-between tabular-nums">
@@ -4203,7 +4001,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
              {/* Dropdown Diskon Carwash */}
              {hasCarwash && (
                <div className="space-y-1 py-1">
-                 <label className="text-[10px] text-muted-dark uppercase tracking-wider font-extrabold block">Diskon Carwash</label>
+                 <label className="text-[11px] text-muted-dark font-semibold block">Diskon Carwash</label>
                  <CustomSelect
                    value={selectedDiskonCarwash ? selectedDiskonCarwash.id_diskon : ''}
                    onChange={(val) => {
@@ -4225,7 +4023,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                    className="w-full"
                  />
                  {diskonCarwashNominal > 0 && (
-                   <span className="text-[10px] text-primary font-semibold block tabular-nums">Potongan: -{formatRupiah(diskonCarwashNominal)}</span>
+                   <span className="text-[11px] text-primary font-semibold block tabular-nums">Potongan: -{formatRupiah(diskonCarwashNominal)}</span>
                  )}
                  {claimedLoyaltyReward.isClaimed && (
                    <div className="flex items-center justify-between text-warning bg-warning-bg p-1.5 rounded border border-warning/30 text-[11px] my-1">
@@ -4242,7 +4040,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
              {/* Dropdown Diskon Cafe */}
              {cart.length > 0 && (
                <div className="space-y-1 py-1">
-                 <label className="text-[10px] text-muted-dark uppercase tracking-wider font-extrabold block">Diskon Cafe</label>
+                 <label className="text-[11px] text-muted-dark font-semibold block">Diskon Cafe</label>
                  <CustomSelect
                    value={selectedDiskonCafe ? selectedDiskonCafe.id_diskon : ''}
                    onChange={(val) => {
@@ -4264,7 +4062,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                    className="w-full"
                  />
                  {diskonCafeNominal > 0 && (
-                   <span className="text-[10px] text-primary font-semibold block tabular-nums">Potongan: -{formatRupiah(diskonCafeNominal)}</span>
+                   <span className="text-[11px] text-primary font-semibold block tabular-nums">Potongan: -{formatRupiah(diskonCafeNominal)}</span>
                  )}
                </div>
              )}
@@ -4278,13 +4076,13 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
              {/* Pilihan Metode Bayar & Status Transaksi */}
              <div className="grid grid-cols-2 gap-2 p-3 bg-subsurface rounded-xl border border-border my-1">
              <div>
-               <label className="text-[10px] text-muted uppercase tracking-wider font-extrabold block mb-1">Metode Bayar</label>
+               <label className="text-[11px] text-muted font-semibold block mb-1">Metode Bayar</label>
                <CustomSelect
                  value={selectedPayment}
                  placeholder={paymentStatus === 'Pending' ? 'Belum dipilih' : 'Pilih metode...'}
                  onChange={(val) => setSelectedPayment(val)}
                  options={[
-                   ...(paymentStatus === 'Pending' ? [{ value: '', label: '— Belum dipilih —' }] : []),
+                   ...(paymentStatus === 'Pending' ? [{ value: '', label: 'Belum dipilih' }] : []),
                    ...paymentMethods.map(p => ({ value: p.nama, label: p.nama })),
                    { value: 'SPLIT', label: 'SPLIT (Cash + QRIS)' }
                  ]}
@@ -4294,7 +4092,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                />
              </div>
              <div>
-               <label className="text-[10px] text-muted uppercase tracking-wider font-extrabold block mb-1">Status</label>
+               <label className="text-[11px] text-muted font-semibold block mb-1">Status</label>
                <CustomSelect
                  value={paymentStatus}
                  onChange={handlePaymentStatusChange}
@@ -4311,9 +4109,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
                  {paymentStatus === 'Selesai' && selectedPayment === 'SPLIT' && (
              <div className="p-3.5 rounded-xl bg-subsurface border border-border space-y-3 my-1">
-               <span className="text-[10px] text-muted-dark uppercase tracking-wider font-extrabold block">Pembayaran Terpisah (Split)</span>
+               <span className="text-[11px] text-muted-dark uppercase tracking-wider font-extrabold block">Pembayaran Terpisah (Split)</span>
                <div className="space-y-1">
-                 <label className="text-[10px] text-muted font-semibold block">Tunai (Cash):</label>
+                 <label className="text-[11px] text-muted font-semibold block">Tunai (Cash):</label>
                  <input
                    type="number"
                    value={splitCashAmount}
@@ -4328,7 +4126,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                  />
                </div>
                <div className="space-y-1">
-                 <label className="text-[10px] text-muted font-semibold block">Non-Tunai (QRIS):</label>
+                 <label className="text-[11px] text-muted font-semibold block">Non-Tunai (QRIS):</label>
                  <input
                    type="number"
                    value={splitQrisAmount}
@@ -4348,9 +4146,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
            {/* Input Uang Diterima & Kembalian */}
            {paymentStatus === 'Selesai' && (selectedPayment === 'CASH' || selectedPayment === 'SPLIT' || (selectedPayment || '').toUpperCase().includes('CASH') || (selectedPayment || '').toUpperCase().includes('TUNAI')) && (
              <div className="p-3.5 rounded-xl bg-subsurface border border-border space-y-2.5 my-1">
-               <span className="text-[10px] text-muted-dark uppercase tracking-wider font-extrabold block">Kalkulator Kembalian</span>
+               <span className="text-[11px] text-muted-dark uppercase tracking-wider font-extrabold block">Kalkulator Kembalian</span>
                <div className="space-y-1">
-                 <label className="text-[10px] text-muted font-semibold block">Uang Diterima (Cash):</label>
+                 <label className="text-[11px] text-muted font-semibold block">Uang Diterima (Cash):</label>
                  <div className="relative">
                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-dark font-bold font-mono">Rp</span>
                    <input
@@ -4373,7 +4171,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                      key={chip.label}
                      type="button"
                      onClick={() => setUangDiterima(String(chip.val))}
-                     className="min-h-[32px] py-1 px-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-[10px] font-bold transition-all active:scale-[0.98]"
+                     className="min-h-[32px] py-1 px-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-[11px] font-bold transition-all active:scale-[0.98]"
                    >
                      {chip.label}
                    </button>
@@ -4383,7 +4181,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                  <div className="flex justify-between items-center text-xs border-t border-border/50 pt-2">
                    <span className="text-muted">Kembalian:</span>
                    {isUangKurang ? (
-                     <span className="font-mono font-bold text-destructive uppercase text-[10px] tabular-nums">Kurang {formatRupiah(Math.abs(kembalian))}</span>
+                     <span className="font-mono font-bold text-destructive uppercase text-[11px] tabular-nums">Kurang {formatRupiah(Math.abs(kembalian))}</span>
                    ) : (
                      <span className="font-mono font-black text-success text-sm tabular-nums">{formatRupiah(kembalian)}</span>
                    )}
@@ -4396,15 +4194,15 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
              <div className="p-3.5 rounded-xl bg-warning-bg border border-warning/30 space-y-2 my-1 text-xs">
                <div className="flex items-center justify-between">
                  <span className="text-xs font-bold text-warning">Mode Edit Aktif</span>
-                 <span className="text-[10px] bg-surface border border-warning/30 text-warning px-2 py-0.5 rounded-md font-mono">#{editingStrukId.substring(0, 8)}</span>
+                 <span className="text-[11px] bg-surface border border-warning/30 text-warning px-2 py-0.5 rounded-md font-mono">#{editingStrukId.substring(0, 8)}</span>
                </div>
-               <p className="text-[10px] text-muted leading-relaxed">
+               <p className="text-[11px] text-muted leading-relaxed">
                  Anda sedang mengubah transaksi ini. Klik "Simpan Perubahan" untuk memperbarui database.
                </p>
                <button
                  type="button"
                  onClick={handleCancelEditTransaction}
-                 className="w-full min-h-[36px] py-1.5 bg-surface hover:bg-surface-hover border border-border text-foreground font-bold rounded-lg text-[10px] transition-colors"
+                 className="w-full min-h-[36px] py-1.5 bg-surface hover:bg-surface-hover border border-border text-foreground font-bold rounded-lg text-[11px] transition-colors"
                >
                  Batal Edit
                  </button>
@@ -4414,17 +4212,19 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                  </div>
 
                  {/* Fixed Footer: Grand Total & Big Checkout Button */}
-                 <div className="border-t border-border pt-3 mt-auto shrink-0 space-y-2.5">
+                 <div className="ticket-divider pt-3 mt-auto shrink-0 space-y-2.5">
                  <div className="flex justify-between items-center px-1">
-                 <span className="text-xs uppercase tracking-wider text-muted font-bold">Total Bayar</span>
+                 <span className="text-xs text-muted font-bold">Total Bayar</span>
                  <span className="text-xl font-black text-foreground font-mono tabular-nums">{formatRupiah(grandTotal)}</span>
                  </div>
 
                  <button
+                 ref={checkoutBtnRef}
                  type="button"
                  onClick={handleCheckout}
                  disabled={loading || (cart.length === 0 && !hasCarwash) || isUangKurang}
-                 className="w-full h-14 bg-primary hover:bg-primary-hover text-primary-foreground font-extrabold rounded-full shadow-sm transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-50 tap-tactile cursor-pointer"
+                 className="w-full h-14 bg-primary hover:bg-primary-hover text-primary-foreground font-extrabold rounded-lg btn-tactile-primary transition-all flex items-center justify-center gap-2 text-sm disabled:opacity-50 cursor-pointer"
+                 title="Pintasan: Tekan F4 untuk checkout cepat"
                  >
                  {loading ? 'Memproses Transaksi...' : editingStrukId ? 'Simpan Perubahan' : `Simpan & Cetak (${paymentStatus})`}
                  </button>
@@ -4439,21 +4239,21 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
            type="button"
            onClick={() => setShowMobileCart(true)}
            data-testid="mobile-sticky-cart-bar"
-           className="md:hidden fixed bottom-20 left-3 right-3 z-20 bg-surface border border-border-active/60 p-3 rounded-2xl flex items-center justify-between shadow-2xl animate-slide-up text-left group transition-transform active:scale-[0.98] tap-tactile"
+           className="md:hidden fixed bottom-20 left-3 right-3 z-20 bg-surface border border-border-active/60 p-3 rounded-xl flex items-center justify-between shadow-lg animate-slide-up text-left group transition-transform active:scale-[0.98] tap-tactile"
            >
            <div className="flex items-center gap-3 pointer-events-none">
-             <div className="w-10 h-10 rounded-xl bg-primary-soft flex items-center justify-center text-primary-soft-foreground border border-primary/30 relative">
+             <div className="w-10 h-10 rounded-lg bg-primary-soft flex items-center justify-center text-primary-soft-foreground border border-primary/30 relative">
                <ShoppingCart size={18} strokeWidth={1.75} />
-               <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[10px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center shadow-sm tabular-nums">
+               <span className="absolute -top-1.5 -right-1.5 bg-primary text-primary-foreground text-[11px] font-extrabold w-5 h-5 rounded-full flex items-center justify-center shadow-sm tabular-nums">
                  {cart.reduce((sum, item) => sum + item.qty, 0) + (hasCarwash ? 1 : 0)}
                </span>
              </div>
              <div>
-               <span className="block text-[9px] uppercase tracking-wider font-bold text-muted">Total Tagihan</span>
+               <span className="block text-[11px] font-semibold text-muted">Total Tagihan</span>
                <span className="text-sm font-black font-mono text-foreground tabular-nums">{formatRupiah(grandTotal)}</span>
              </div>
            </div>
-           <div className="min-h-[40px] px-4 py-2 bg-primary text-primary-foreground font-bold rounded-full text-xs transition-all flex items-center gap-1.5 shadow-sm pointer-events-none">
+           <div className="min-h-[40px] px-4 py-2 bg-primary text-primary-foreground font-bold rounded-lg btn-tactile-primary text-xs transition-all flex items-center gap-1.5 pointer-events-none">
              <span>Checkout</span>
              <ChevronUp size={14} strokeWidth={2} />
            </div>
@@ -4462,7 +4262,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
            {/* M2B: Mobile Cart Bottom-Sheet Overlay/Drawer via Portal so it overlays bottom-nav cleanly */}
            {showMobileCart && typeof document !== 'undefined' && createPortal(
-           <div className="md:hidden fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm z-[60] flex flex-col justify-end animate-fade-in">
+           <div className="md:hidden fixed inset-0 bg-[var(--overlay-backdrop)] z-[60] flex flex-col justify-end animate-fade-in">
            {/* Backdrop click area to close */}
            <div className="absolute inset-0" onClick={() => setShowMobileCart(false)}></div>
 
@@ -4590,9 +4390,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                   <div className="flex justify-between items-start gap-2">
                     <div className="overflow-hidden min-w-0">
                       <h5 className="font-bold text-xs text-foreground truncate">{item.nama_menu}</h5>
-                      <span className="text-[10px] text-foreground font-mono font-bold tabular-nums">{formatRupiah(item.harga)}</span>
+                      <span className="text-[11px] text-foreground font-mono font-bold tabular-nums">{formatRupiah(item.harga)}</span>
                       {item.catatan && (
-                        <div className="mt-1 flex items-center gap-1 text-[10px] text-warning bg-warning-bg px-1.5 py-0.5 rounded border border-warning/30">
+                        <div className="mt-1 flex items-center gap-1 text-[11px] text-warning bg-warning-bg px-1.5 py-0.5 rounded border border-warning/30">
                           <FileText size={10} className="shrink-0" />
                           <span className="truncate">{item.catatan}</span>
                         </div>
@@ -4605,7 +4405,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                           setActiveNoteMenu(item.nama_menu)
                           setActiveNoteText(item.catatan || '')
                         }}
-                        className="min-h-[36px] px-2 py-1 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-[10px] font-semibold"
+                        className="min-h-[36px] px-2 py-1 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-[11px] font-semibold"
                         title="Catatan Rasa"
                       >
                         {item.catatan ? 'Edit' : '+ Catatan'}
@@ -4644,7 +4444,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                 <div className="p-3 rounded-xl bg-subsurface border border-border transition-all relative">
                   <div className="flex justify-between items-start">
                     <div>
-                      <span className="text-[9px] bg-primary-soft text-primary-soft-foreground border border-primary/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">Carwash</span>
+                      <span className="text-[11px] bg-primary-soft text-primary-soft-foreground border border-primary/30 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">Carwash</span>
                       <h5 className="font-bold text-xs text-foreground mt-1.5">{carwashForm.paket}</h5>
                       <div className="flex items-center gap-1.5 mt-1 font-mono text-xs flex-wrap">
                         {carwashForm.platNomor ? (
@@ -4652,7 +4452,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                             {carwashForm.platNomor}
                           </span>
                         ) : (
-                          <span className="text-[10px] text-destructive font-bold bg-destructive-bg px-2 py-0.5 rounded border border-destructive/30 inline-flex items-center gap-1">
+                          <span className="text-[11px] text-destructive font-bold bg-destructive-bg px-2 py-0.5 rounded border border-destructive/30 inline-flex items-center gap-1">
                             <AlertTriangle size={11} />
                             <span>Plat Belum Diisi</span>
                           </span>
@@ -4670,7 +4470,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                       <Trash2 size={14} />
                     </button>
                   </div>
-                  <div className="mt-2.5 flex justify-between items-center border-t border-border pt-2 text-[10px] text-muted">
+                  <div className="mt-2.5 flex justify-between items-center border-t border-border pt-2 text-[11px] text-muted">
                     <span>Pencuci: {carwashForm.anggota1} {carwashForm.anggota2 && `+ ${carwashForm.anggota2}`}</span>
                     <span className="font-mono font-bold text-foreground text-xs tabular-nums">{formatRupiah(carwashForm.harga)}</span>
                   </div>
@@ -4697,7 +4497,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                 {/* Dropdown Diskon Carwash Mobile */}
                 {hasCarwash && (
                   <div className="space-y-1 py-1">
-                    <label className="text-[10px] text-muted-dark uppercase tracking-wider font-extrabold block">Diskon Carwash</label>
+                    <label className="text-[11px] text-muted-dark uppercase tracking-wider font-extrabold block">Diskon Carwash</label>
                     <CustomSelect
                       value={selectedDiskonCarwash ? selectedDiskonCarwash.id_diskon : ''}
                       onChange={(val) => {
@@ -4719,7 +4519,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                       className="w-full"
                     />
                     {diskonCarwashNominal > 0 && (
-                      <span className="text-[10px] text-primary font-semibold block tabular-nums">Potongan: -{formatRupiah(diskonCarwashNominal)}</span>
+                      <span className="text-[11px] text-primary font-semibold block tabular-nums">Potongan: -{formatRupiah(diskonCarwashNominal)}</span>
                     )}
                     {claimedLoyaltyReward.isClaimed && (
                       <div className="flex items-center justify-between text-warning bg-warning-bg p-1.5 rounded border border-warning/30 text-[11px] my-1">
@@ -4736,7 +4536,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                 {/* Dropdown Diskon Cafe Mobile */}
                 {cart.length > 0 && (
                   <div className="space-y-1 py-1">
-                    <label className="text-[10px] text-muted-dark uppercase tracking-wider font-extrabold block">Diskon Cafe</label>
+                    <label className="text-[11px] text-muted-dark font-semibold block">Diskon Cafe</label>
                     <CustomSelect
                       value={selectedDiskonCafe ? selectedDiskonCafe.id_diskon : ''}
                       onChange={(val) => {
@@ -4758,7 +4558,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                       className="w-full"
                     />
                     {diskonCafeNominal > 0 && (
-                      <span className="text-[10px] text-primary font-semibold block tabular-nums">Potongan: -{formatRupiah(diskonCafeNominal)}</span>
+                      <span className="text-[11px] text-primary font-semibold block tabular-nums">Potongan: -{formatRupiah(diskonCafeNominal)}</span>
                     )}
                   </div>
                 )}
@@ -4767,7 +4567,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
               {/* Pilihan Metode Bayar & Status Mobile */}
               <div className="grid grid-cols-2 gap-2 p-3 bg-subsurface rounded-xl border border-border">
                 <div>
-                  <label className="text-[10px] text-muted uppercase tracking-wider font-extrabold block mb-1">Metode Bayar</label>
+                  <label className="text-[11px] text-muted uppercase tracking-wider font-extrabold block mb-1">Metode Bayar</label>
                   <CustomSelect
                     value={selectedPayment}
                     placeholder={paymentStatus === 'Pending' ? 'Belum dipilih' : 'Pilih metode...'}
@@ -4783,7 +4583,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                   />
                 </div>
                 <div>
-                  <label className="text-[10px] text-muted uppercase tracking-wider font-extrabold block mb-1">Status</label>
+                  <label className="text-[11px] text-muted uppercase tracking-wider font-extrabold block mb-1">Status</label>
                   <CustomSelect
                     value={paymentStatus}
                     onChange={handlePaymentStatusChange}
@@ -4801,10 +4601,10 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
               {/* Pembayaran Split Mobile */}
               {paymentStatus === 'Selesai' && selectedPayment === 'SPLIT' && (
                 <div className="p-3.5 rounded-xl bg-subsurface border border-border space-y-2.5">
-                  <span className="text-[10px] text-muted-dark uppercase tracking-wider font-extrabold block">Pembayaran Terpisah (Split)</span>
+                  <span className="text-[11px] text-muted-dark uppercase tracking-wider font-extrabold block">Pembayaran Terpisah (Split)</span>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <label className="text-[10px] text-muted font-semibold block">Tunai (Cash):</label>
+                      <label className="text-[11px] text-muted font-semibold block">Tunai (Cash):</label>
                       <input
                         type="number"
                         value={splitCashAmount}
@@ -4819,7 +4619,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[10px] text-muted font-semibold block">Non-Tunai (QRIS):</label>
+                      <label className="text-[11px] text-muted font-semibold block">Non-Tunai (QRIS):</label>
                       <input
                         type="number"
                         value={splitQrisAmount}
@@ -4840,9 +4640,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
               {/* Input Uang Diterima & Kembalian Mobile */}
               {paymentStatus === 'Selesai' && (selectedPayment === 'CASH' || selectedPayment === 'SPLIT' || (selectedPayment || '').toUpperCase().includes('CASH') || (selectedPayment || '').toUpperCase().includes('TUNAI')) && (
                 <div className="p-3.5 rounded-xl bg-subsurface border border-border space-y-2.5">
-                  <span className="text-[10px] text-muted-dark uppercase tracking-wider font-extrabold block">Kalkulator Kembalian</span>
+                  <span className="text-[11px] text-muted-dark uppercase tracking-wider font-extrabold block">Kalkulator Kembalian</span>
                   <div className="space-y-1">
-                    <label className="text-[10px] text-muted font-semibold block">Uang Diterima (Cash):</label>
+                    <label className="text-[11px] text-muted font-semibold block">Uang Diterima (Cash):</label>
                     <div className="relative">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-dark font-bold font-mono">Rp</span>
                       <input
@@ -4875,7 +4675,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                     <div className="flex justify-between items-center text-xs border-t border-border/50 pt-2">
                       <span className="text-muted">Kembalian:</span>
                       {isUangKurang ? (
-                        <span className="font-mono font-bold text-destructive uppercase text-[10px] tabular-nums">Kurang {formatRupiah(Math.abs(kembalian))}</span>
+                        <span className="font-mono font-bold text-destructive uppercase text-[11px] tabular-nums">Kurang {formatRupiah(Math.abs(kembalian))}</span>
                       ) : (
                         <span className="font-mono font-black text-success text-sm tabular-nums">{formatRupiah(kembalian)}</span>
                       )}
@@ -4888,9 +4688,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                 <div className="p-3.5 rounded-xl bg-warning-bg border border-warning/30 space-y-2 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-warning">Mode Edit Aktif</span>
-                    <span className="text-[10px] bg-surface border border-warning/30 text-warning px-2 py-0.5 rounded-md font-mono">#{editingStrukId.substring(0, 8)}</span>
+                    <span className="text-[11px] bg-surface border border-warning/30 text-warning px-2 py-0.5 rounded-md font-mono">#{editingStrukId.substring(0, 8)}</span>
                   </div>
-                  <p className="text-[10px] text-muted leading-relaxed">
+                  <p className="text-[11px] text-muted leading-relaxed">
                     Anda sedang mengubah transaksi ini. Klik "Simpan Perubahan" untuk memperbarui database.
                   </p>
                   <button
@@ -4899,7 +4699,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                       handleCancelEditTransaction();
                       setShowMobileCart(false);
                     }}
-                    className="w-full min-h-[38px] py-1.5 bg-surface hover:bg-surface-hover border border-border text-foreground font-bold rounded-lg text-[10px] transition-colors"
+                    className="w-full min-h-[38px] py-1.5 bg-surface hover:bg-surface-hover border border-border text-foreground font-bold rounded-lg text-[11px] transition-colors"
                   >
                     Batal Edit
                   </button>
@@ -4933,7 +4733,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
       {/* MODAL: Selesaikan Pembayaran Pending */}
       {settlingBill && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-md flex items-center justify-center p-3 sm:p-4 z-[60] animate-fade-in">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-3 sm:p-4 z-[60] animate-fade-in">
           <div className="w-full max-w-md rounded-2xl shadow-2xl border border-border bg-surface flex flex-col max-h-[90dvh] overflow-hidden animate-pop-in">
             {/* Header (Shrink-0 / Fixed di Atas) */}
             <div className="flex justify-between items-center px-5 py-3.5 border-b border-border bg-surface shrink-0">
@@ -5001,7 +4801,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                             <span>Tambah Biaya Inap / Cas Keterlambatan</span>
                           </label>
                           {settleSurcharge.enabled && (
-                            <span className="text-[10px] font-bold text-warning bg-warning-bg border border-warning/30 px-2 py-0.5 rounded font-mono tabular-nums">
+                            <span className="text-[11px] font-bold text-warning bg-warning-bg border border-warning/30 px-2 py-0.5 rounded font-mono tabular-nums">
                               +{formatRupiah(settleSurcharge.nominal || 0)}
                             </span>
                           )}
@@ -5014,7 +4814,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                               <button
                                 type="button"
                                 onClick={() => setSettleSurcharge(prev => ({ ...prev, nominal: 50000, keterangan: 'Biaya Inap Kendaraan (1 Malam)' }))}
-                                className={`min-h-[34px] px-2.5 py-1 text-[10px] rounded-lg font-bold border transition-colors ${
+                                className={`min-h-[34px] px-2.5 py-1 text-[11px] rounded-lg font-bold border transition-colors ${
                                   settleSurcharge.nominal === 50000 
                                     ? 'bg-warning-bg text-warning border-warning/40' 
                                     : 'bg-surface text-muted border-border hover:text-foreground'
@@ -5025,7 +4825,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                               <button
                                 type="button"
                                 onClick={() => setSettleSurcharge(prev => ({ ...prev, nominal: 100000, keterangan: 'Biaya Inap Kendaraan (2 Malam)' }))}
-                                className={`min-h-[34px] px-2.5 py-1 text-[10px] rounded-lg font-bold border transition-colors ${
+                                className={`min-h-[34px] px-2.5 py-1 text-[11px] rounded-lg font-bold border transition-colors ${
                                   settleSurcharge.nominal === 100000 
                                     ? 'bg-warning-bg text-warning border-warning/40' 
                                     : 'bg-surface text-muted border-border hover:text-foreground'
@@ -5036,7 +4836,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                               <button
                                 type="button"
                                 onClick={() => setSettleSurcharge(prev => ({ ...prev, nominal: 35000, keterangan: 'Cas Keterlambatan Pengambilan' }))}
-                                className={`min-h-[34px] px-2.5 py-1 text-[10px] rounded-lg font-bold border transition-colors ${
+                                className={`min-h-[34px] px-2.5 py-1 text-[11px] rounded-lg font-bold border transition-colors ${
                                   settleSurcharge.nominal === 35000 
                                     ? 'bg-warning-bg text-warning border-warning/40' 
                                     : 'bg-surface text-muted border-border hover:text-foreground'
@@ -5048,7 +4848,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
                             <div className="grid grid-cols-2 gap-2">
                               <div>
-                                <label className="text-[10px] text-muted font-semibold block mb-1">Nominal Cas (Rp):</label>
+                                <label className="text-[11px] text-muted font-semibold block mb-1">Nominal Cas (Rp):</label>
                                 <input
                                   type="number"
                                   value={settleSurcharge.nominal}
@@ -5057,7 +4857,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                                 />
                               </div>
                               <div>
-                                <label className="text-[10px] text-muted font-semibold block mb-1">Keterangan Biaya:</label>
+                                <label className="text-[11px] text-muted font-semibold block mb-1">Keterangan Biaya:</label>
                                 <input
                                   type="text"
                                   value={settleSurcharge.keterangan}
@@ -5089,9 +4889,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
                       {settlePaymentMethod === 'SPLIT' && (
                         <div className="p-3.5 rounded-xl bg-subsurface border border-border space-y-3 my-1">
-                          <span className="text-[10px] text-muted uppercase tracking-wider font-extrabold block">Pembayaran Terpisah (Split)</span>
+                          <span className="text-[11px] text-muted uppercase tracking-wider font-extrabold block">Pembayaran Terpisah (Split)</span>
                           <div className="space-y-1">
-                            <label className="text-[10px] text-muted-dark font-semibold block">Tunai (Cash):</label>
+                            <label className="text-[11px] text-muted-dark font-semibold block">Tunai (Cash):</label>
                             <input
                               type="number"
                               value={splitCashAmount}
@@ -5107,7 +4907,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                             />
                           </div>
                           <div className="space-y-1">
-                            <label className="text-[10px] text-muted-dark font-semibold block">Non-Tunai (QRIS):</label>
+                            <label className="text-[11px] text-muted-dark font-semibold block">Non-Tunai (QRIS):</label>
                             <input
                               type="number"
                               value={splitQrisAmount}
@@ -5133,9 +4933,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
                         return (
                           <div className="p-3.5 rounded-xl bg-subsurface border border-border space-y-3 my-1">
-                            <span className="text-[10px] text-muted uppercase tracking-wider font-extrabold block">Kalkulator Kembalian Pelunasan</span>
+                            <span className="text-[11px] text-muted uppercase tracking-wider font-extrabold block">Kalkulator Kembalian Pelunasan</span>
                             <div className="space-y-1">
-                              <label className="text-[10px] text-muted font-semibold block">
+                              <label className="text-[11px] text-muted font-semibold block">
                                 Uang Diterima dari Pelanggan (Cash):
                               </label>
                               <div className="relative">
@@ -5153,7 +4953,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                               <div className="flex justify-between items-center text-xs border-t border-border/60 pt-2">
                                 <span className="text-muted">Kembalian Pelanggan:</span>
                                 {isSKurang ? (
-                                  <span className="font-mono font-bold text-destructive uppercase text-[10px] tabular-nums">Kurang {formatRupiah(Math.abs(sKembalian))}</span>
+                                  <span className="font-mono font-bold text-destructive uppercase text-[11px] tabular-nums">Kurang {formatRupiah(Math.abs(sKembalian))}</span>
                                 ) : (
                                   <span className="font-mono font-black text-success text-sm tabular-nums">{formatRupiah(sKembalian)}</span>
                                 )}
@@ -5190,127 +4990,24 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
       )}
 
       {/* MODAL: Input Modal Hari Ini */}
-      {showModalModal && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-md flex items-center justify-center p-4 z-[60] animate-fade-in">
-          <div className="bg-surface w-full max-w-md p-6 rounded-2xl shadow-2xl border border-border animate-pop-in">
-            <div className="text-center mb-5">
-              <RelayLogo size="md" variant={isDark ? 'dark' : 'light'} className="mx-auto mb-3 justify-center" />
-              <h3 className="text-lg font-bold text-foreground">Masukkan Modal Kasir Hari Ini</h3>
-              <p className="text-muted text-xs mt-1">Isi saldo kas awal laci kasir atau lewati untuk langsung melihat menu.</p>
-            </div>
-
-            <form onSubmit={handleSaveStartingCapital} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-muted uppercase tracking-wider mb-2">
-                  Nominal Modal Awal (Rp)
-                </label>
-                <input
-                  type="number"
-                  placeholder="0 jika tanpa kas awal"
-                  value={startingCapitalInput}
-                  onChange={(e) => setStartingCapitalInput(e.target.value)}
-                  className="w-full min-h-[48px] bg-subsurface border border-border rounded-xl py-3 px-4 text-foreground text-base text-center font-mono font-black tabular-nums focus:outline-none focus:border-ring placeholder:text-muted-dark"
-                  required
-                  min="0"
-                />
-
-                {/* Quick Presets */}
-                <div className="grid grid-cols-4 gap-1.5 mt-2.5">
-                  {[0, 50000, 100000, 200000].map((amt) => (
-                    <button
-                      key={amt}
-                      type="button"
-                      onClick={() => setStartingCapitalInput(String(amt))}
-                      className="min-h-[40px] py-1 px-1.5 text-xs font-bold bg-subsurface hover:bg-surface-hover text-foreground rounded-lg border border-border transition-all active:scale-95 font-mono tabular-nums"
-                    >
-                      {amt === 0 ? 'Rp 0' : `${amt / 1000}rb`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {error && (
-                <div className="p-3 rounded-xl bg-destructive-bg border border-destructive/30 text-destructive text-xs text-center">
-                  {error}
-                </div>
-              )}
-
-              <div className="flex gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowModalModal(false)}
-                  className="flex-1 min-h-[44px] py-3 bg-subsurface hover:bg-surface-hover text-foreground font-bold rounded-xl border border-border transition-all text-xs tap-tactile"
-                >
-                  Lewati (Lihat Menu Saja)
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="flex-1 min-h-[44px] py-3 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-full shadow-sm transition-all text-xs disabled:opacity-50 tap-tactile"
-                >
-                  {loading ? 'Menyimpan...' : 'Mulai Shift'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <StartingCapitalDialog
+        open={showModalModal}
+        onClose={() => setShowModalModal(false)}
+        isDark={isDark}
+        startingCapitalInput={startingCapitalInput}
+        setStartingCapitalInput={setStartingCapitalInput}
+        error={error}
+        setError={setError}
+        loading={loading}
+        onSubmit={handleSaveStartingCapital}
+      />
 
       {/* CUSTOM MODAL: Alert / Confirm */}
-      {customAlert && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-[9999] animate-fade-in">
-          <div className="bg-surface w-full max-w-sm p-6 rounded-2xl shadow-2xl border border-border animate-pop-in text-center">
-            <div className="mb-4">
-              {customAlert.title === 'Sukses' ? (
-                <div className="w-12 h-12 mx-auto rounded-full bg-success-bg border border-success/30 flex items-center justify-center">
-                  <CheckCircle className="text-success" size={24} />
-                </div>
-              ) : customAlert.title === 'Error' || customAlert.title === 'Hapus Pengeluaran' || customAlert.title === 'Batalkan Transaksi' ? (
-                <div className="w-12 h-12 mx-auto rounded-full bg-destructive-bg border border-destructive/30 flex items-center justify-center">
-                  <AlertCircle className="text-destructive" size={24} />
-                </div>
-              ) : (
-                <div className="w-12 h-12 mx-auto rounded-full bg-warning-bg border border-warning/30 flex items-center justify-center">
-                  <AlertCircle className="text-warning" size={24} />
-                </div>
-              )}
-            </div>
-
-            <h4 className="text-base font-extrabold text-foreground mb-2">
-              {customAlert.title}
-            </h4>
-            <p className="text-xs text-muted leading-relaxed mb-6">
-              {customAlert.message}
-            </p>
-
-            <div className="flex justify-center gap-3">
-              {customAlert.type === 'confirm' && (
-                <button
-                  type="button"
-                  onClick={customAlert.onCancel}
-                  className="min-h-[44px] px-4 py-2 bg-subsurface hover:bg-surface-hover border border-border active:scale-95 text-foreground font-bold rounded-xl text-xs transition-all w-24"
-                >
-                  Batal
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={customAlert.onConfirm}
-                className={`min-h-[44px] px-4 py-2 active:scale-95 font-bold rounded-full text-xs transition-all w-24 ${customAlert.title === 'Error' || customAlert.title === 'Hapus Pengeluaran' || customAlert.title === 'Batalkan Transaksi'
-                  ? 'bg-destructive-solid hover:opacity-90 text-white'
-                  : 'bg-primary hover:bg-primary-hover text-primary-foreground'
-                  }`}
-              >
-                {customAlert.type === 'confirm' ? 'Ya' : 'OK'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <PosAlertConfirmDialog customAlert={customAlert} />
 
       {/* MODAL: Catatan Rasa / Modifier Menu (Cafe & Resto) */}
       {activeNoteMenu && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-[9999] animate-fade-in">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-[9999] animate-fade-in">
           <div className="bg-surface w-full max-w-md p-5 rounded-2xl shadow-2xl border border-border animate-pop-in">
             <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
               <div>

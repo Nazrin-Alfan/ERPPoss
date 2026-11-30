@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { Check, ChevronDown, Plus, Sparkles, X, Tag } from 'lucide-react'
+import { Check, ChevronDown, Plus, X, Tag } from 'lucide-react'
 
 /**
  * CustomCategoryPicker
@@ -107,7 +107,7 @@ export default function CustomCategoryPicker({
             <div className="p-2 rounded-lg bg-subsurface border border-primary/25 space-y-2">
               <div className="flex justify-between items-center">
                 <span className="text-[11px] font-bold text-primary flex items-center gap-1">
-                  <Sparkles size={12} /> Buat Kategori Baru
+                  <Plus size={12} /> Buat Kategori Baru
                 </span>
                 <button
                   type="button"

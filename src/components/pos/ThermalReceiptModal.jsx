@@ -306,7 +306,7 @@ export default function ThermalReceiptModal({
   return (
     <>
       {/* 1. ON-SCREEN MODAL PREVIEW (Disembunyikan saat print via CSS) */}
-      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in no-print">
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-[var(--overlay-backdrop)] animate-fade-in no-print">
         <div className="bg-surface border border-border w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
           
           {/* Modal Header */}
@@ -355,7 +355,7 @@ export default function ThermalReceiptModal({
 
             {/* Quick WhatsApp Input Field */}
             <div className="w-full max-w-[340px] mt-4 p-3 bg-surface border border-border rounded-xl space-y-2">
-              <label className="text-[10px] uppercase font-bold text-muted flex items-center gap-1">
+              <label className="text-[11px] uppercase font-bold text-muted flex items-center gap-1">
                 <Smartphone size={12} className="text-primary" />
                 <span>Nomor WhatsApp Pelanggan:</span>
               </label>
@@ -372,7 +372,7 @@ export default function ThermalReceiptModal({
                   onClick={handleCopyText}
                   title="Salin Teks Pesan WA"
                   aria-label="Salin teks struk"
-                  className="min-w-[44px] min-h-[44px] px-2.5 py-1.5 bg-subsurface hover:bg-surface-hover border border-border text-foreground rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1"
+                  className="min-w-[44px] min-h-[44px] px-2.5 py-1.5 bg-subsurface hover:bg-surface-hover border border-border text-foreground rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
                 >
                   {copied ? <Check size={14} className="text-success" /> : <Copy size={14} />}
                 </button>
@@ -381,7 +381,7 @@ export default function ThermalReceiptModal({
           </div>
 
           {/* Modal Actions Footer */}
-          <div className="px-5 py-4 border-t border-border bg-surface flex flex-col gap-3">
+          <div className="px-4 sm:px-5 py-4 border-t border-border bg-surface flex flex-col gap-3">
             {/* Status Alert for Bluetooth Action */}
             {btStatusMsg && (
               <div className={`px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-2 animate-fade-in border ${
@@ -395,11 +395,11 @@ export default function ThermalReceiptModal({
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="min-h-[40px] px-4 py-2 bg-subsurface hover:bg-surface-hover text-foreground border border-border font-bold rounded-xl text-xs transition-colors"
+                  className="min-h-[44px] px-4 py-2 bg-subsurface hover:bg-surface-hover text-foreground border border-border font-bold rounded-xl text-xs transition-colors cursor-pointer"
                 >
                   Tutup
                 </button>
@@ -408,7 +408,7 @@ export default function ThermalReceiptModal({
                   <button
                     type="button"
                     onClick={() => setShowKitchenSlip(!showKitchenSlip)}
-                    className={`min-h-[40px] px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 ${
+                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold transition-all border flex items-center gap-1.5 cursor-pointer ${
                       showKitchenSlip
                         ? 'bg-warning-bg text-warning border-warning/40 shadow-xs'
                         : 'bg-subsurface hover:bg-surface-hover text-foreground border-border'
@@ -421,12 +421,12 @@ export default function ThermalReceiptModal({
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
                 {!showKitchenSlip && (
                   <button
                     type="button"
                     onClick={handleSendWhatsApp}
-                    className="min-h-[40px] px-3.5 py-2 bg-subsurface hover:bg-surface-hover text-primary border border-primary/40 font-bold rounded-xl text-xs transition-all flex items-center gap-1.5 active:scale-[0.98]"
+                    className="min-h-[44px] px-3.5 py-2 bg-subsurface hover:bg-surface-hover text-primary border border-primary/40 font-bold rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer"
                   >
                     <Send size={14} />
                     <span>Kirim WA</span>
@@ -438,7 +438,7 @@ export default function ThermalReceiptModal({
                   type="button"
                   onClick={handleBluetoothPrint}
                   disabled={isBluetoothPrinting}
-                  className="min-h-[40px] px-3.5 py-2 bg-primary-soft hover:bg-primary/20 text-primary-soft-foreground border border-primary/40 font-bold rounded-xl text-xs transition-all flex items-center gap-1.5 active:scale-[0.98] disabled:opacity-50"
+                  className="min-h-[44px] px-3.5 py-2 bg-primary-soft hover:bg-primary/20 text-primary-soft-foreground border border-primary/40 font-bold rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
                   title="Cetak instan langsung ke printer thermal Bluetooth (Bebas Watermark & Tanpa RawBT)"
                 >
                   {isBluetoothPrinting ? (
@@ -453,7 +453,7 @@ export default function ThermalReceiptModal({
                 <button
                   type="button"
                   onClick={handlePrint}
-                  className="min-h-[40px] px-4 py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-full text-xs transition-all flex items-center gap-1.5 active:scale-[0.98] shadow-sm"
+                  className="min-h-[44px] px-4 py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-full text-xs transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] shadow-sm cursor-pointer"
                   title="Cetak via dialog browser / PDF"
                 >
                   <Printer size={14} />

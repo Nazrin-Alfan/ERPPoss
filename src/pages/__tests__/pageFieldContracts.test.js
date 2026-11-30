@@ -186,11 +186,11 @@ describe('Phase 1.5: AST Page, Section, Field & Subcomponent Regression Contract
       expect(PAGE_FIELD_CONTRACTS).toHaveLength(19)
     })
 
-    it('covers all 22 domain interactive modals, managers, and views inside SUBCOMPONENT_FIELD_CONTRACTS', () => {
+    it('covers all 23 domain interactive modals, managers, and views inside SUBCOMPONENT_FIELD_CONTRACTS', () => {
       const discovered = discoverDomainInteractiveComponents()
       const contracted = SUBCOMPONENT_FIELD_CONTRACTS.map((c) => c.file).sort()
       expect(contracted).toEqual(discovered)
-      expect(SUBCOMPONENT_FIELD_CONTRACTS).toHaveLength(22)
+      expect(SUBCOMPONENT_FIELD_CONTRACTS).toHaveLength(23)
     })
   })
 
@@ -210,7 +210,7 @@ describe('Phase 1.5: AST Page, Section, Field & Subcomponent Regression Contract
     })
   })
 
-  describe('all 22 interactive subcomponents & modals satisfy structural AST contracts', () => {
+  describe('all 23 interactive subcomponents & modals satisfy structural AST contracts', () => {
     it.each(SUBCOMPONENT_FIELD_CONTRACTS)('$name ($file) passes structural AST contract validation', async (contract) => {
       const entries = loadContractEntries(contract)
       const result = await validateContractWithAst(contract, entries)

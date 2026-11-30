@@ -13,7 +13,7 @@ export function Input({
     <input
       type={type}
       className={cn(
-        'w-full min-h-[44px] bg-subsurface border border-border px-4 py-2 text-base font-medium text-foreground placeholder:text-muted-dark transition-all focus:outline-none focus:bg-surface focus:border-ring focus:ring-2 focus:ring-ring/20 disabled:opacity-50 disabled:cursor-not-allowed',
+        'w-full min-h-[44px] bg-subsurface border border-border-hover px-4 py-2 text-base font-medium text-foreground placeholder:text-muted-dark transition-all focus:outline-none focus:bg-surface focus:border-ring focus:ring-2 focus:ring-ring/20 disabled:opacity-50 disabled:cursor-not-allowed',
         shape === 'pill' ? 'rounded-full' : 'rounded-xl',
         error && 'border-destructive focus:border-destructive focus:ring-destructive/20',
         className

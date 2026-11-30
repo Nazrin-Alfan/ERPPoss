@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
+import { ROLES, hasPermission } from '../constants/roles'
 import { subscribeCarwashQueueRealtime } from '../hooks/domain/useCarwashQueue'
 import { 
   Car, 
@@ -28,7 +29,12 @@ import {
 } from 'lucide-react'
 
 const CarwashQueue = () => {
-  const { activeTenant } = useAuth()
+  const { activeTenant, profile } = useAuth()
+  const currentRole = profile?.role || ROLES.KASIR
+  const roleOverrides = activeTenant?.role_overrides || null
+  const canAccessPos = hasPermission(currentRole, 'CAN_ACCESS_POS', roleOverrides)
+  // Operational WA car-ready delivery is fixed by role capability and never restricted via role_overrides
+  const canSendQueueWa = hasPermission(currentRole, 'CAN_NOTIFY_CUSTOMER_WA')
   const [loading, setLoading] = useState(true)
   const [queue, setQueue] = useState([])
   const [selectedDate, setSelectedDate] = useState(() => new Date().toLocaleDateString('en-CA'))
@@ -203,7 +209,7 @@ const CarwashQueue = () => {
       cleanPhone = '62' + cleanPhone.slice(1)
     }
     const message = `Halo Bpk/Ibu Pelanggan RelayPOS,\n\nPemberitahuan: Kendaraan Anda *${item.model} (${item.platNomor})* telah selesai kami bersihkan dan saat ini *SIAP DIAMBIL* di outlet RelayPOS.\n\nLayanan: ${item.paket}\nTerima kasih atas kepercayaannya!`
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank')
+    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
   }
 
   const calculateDuration = (tanggal, jam) => {
@@ -319,14 +325,15 @@ const CarwashQueue = () => {
             </button>
           </div>
 
-          <div className="flex items-center gap-2 bg-subsurface px-3 py-1.5 rounded-xl border border-border text-xs text-foreground min-h-[40px]">
-            <Calendar size={14} strokeWidth={1.75} className="text-primary shrink-0" />
+          <div className="flex items-center gap-2 bg-subsurface px-3 py-1.5 rounded-xl border border-border-hover text-xs text-foreground min-h-[44px]">
+            <Calendar size={15} strokeWidth={1.75} className="text-primary shrink-0 pointer-events-none" />
             <input
               type="date"
               aria-label="Filter tanggal antrean"
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="!border-0 !bg-transparent !p-0 text-foreground focus:outline-none text-base sm:text-xs cursor-pointer font-medium"
+              onClick={(e) => { try { e.currentTarget.showPicker?.() } catch (_) {} }}
+              className="!border-0 !bg-transparent !p-0 text-foreground focus:outline-none text-base cursor-pointer font-medium [&::-webkit-calendar-picker-indicator]:hidden"
             />
           </div>
 
@@ -334,20 +341,22 @@ const CarwashQueue = () => {
             <button
               type="button"
               onClick={() => setSelectedDate(new Date().toLocaleDateString('en-CA'))}
-              className="min-h-[40px] px-3.5 py-1.5 bg-primary-soft hover:opacity-90 text-primary-soft-foreground border border-primary/25 rounded-full text-xs font-semibold transition-all tap-tactile cursor-pointer"
+              className="min-h-[40px] px-3.5 py-1.5 bg-primary-soft hover:opacity-90 text-primary-soft-foreground border border-primary/25 rounded-lg text-xs font-semibold transition-all tap-tactile cursor-pointer"
             >
               Hari Ini
             </button>
           )}
 
-          <Link
-            to="/pos?tab=carwash"
-            className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs rounded-full shadow-xs transition-all tap-tactile shrink-0"
-            title="Daftarkan mobil baru di POS Carwash"
-          >
-            <Plus size={15} strokeWidth={2.5} />
-            <span>Kendaraan Masuk</span>
-          </Link>
+          {canAccessPos && (
+            <Link
+              to="/pos?tab=carwash"
+              className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs rounded-lg btn-tactile-primary transition-all tap-tactile shrink-0"
+              title="Daftarkan mobil baru di POS Carwash"
+            >
+              <Plus size={15} strokeWidth={2.5} />
+              <span>Kendaraan Masuk</span>
+            </Link>
+          )}
 
           <button
             type="button"
@@ -412,8 +421,38 @@ const CarwashQueue = () => {
             placeholder="Cari plat nomor, paket, atau kru..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-subsurface border border-border rounded-xl text-foreground placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 text-base sm:text-xs transition-colors"
+            className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-subsurface border border-border-hover rounded-xl text-foreground placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 text-base transition-colors"
           />
+        </div>
+      </div>
+
+      {/* Signature Relay Estafet Progress Rail */}
+      <div className="bg-surface border border-border rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+          <span className="relay-baton-pill" aria-hidden="true" />
+          <span>Alur Estafet Bay Cuci</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs font-mono tabular-nums">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-warning-bg text-warning border border-warning/25 font-semibold">
+            <span>01 Masuk</span>
+            <span className="font-bold">({waitingQueue.length})</span>
+          </span>
+          <span className="inline-flex items-center gap-1" aria-hidden="true">
+            <span className="relay-baton-pill" />
+            <span className="relay-baton-node" />
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-primary-soft text-primary-soft-foreground border border-primary/25 font-semibold">
+            <span>02 Bay Cuci</span>
+            <span className="font-bold">({washingQueue.length})</span>
+          </span>
+          <span className="inline-flex items-center gap-1" aria-hidden="true">
+            <span className="relay-baton-pill" />
+            <span className="relay-baton-node" />
+          </span>
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-success-bg text-success border border-success/25 font-semibold">
+            <span>03 Siap &amp; WA</span>
+            <span className="font-bold">({readyQueue.length})</span>
+          </span>
         </div>
       </div>
 
@@ -421,15 +460,15 @@ const CarwashQueue = () => {
       {viewMode === 'kanban' ? (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
           {/* KOLOM 1: ANTREAN MASUK (WAITING) */}
-          <div className="bg-surface border border-border rounded-2xl p-3.5 flex flex-col space-y-3 min-h-[400px] shadow-xs">
+          <div className="bg-surface border border-border rounded-xl p-3.5 flex flex-col space-y-3 min-h-[400px]">
             <div className="flex items-center justify-between pb-2.5 border-b border-border">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-warning"></span>
-                <h3 className="font-bold text-xs uppercase tracking-wider text-foreground">
+                <h3 className="font-bold text-xs text-foreground">
                   Antrean Masuk
                 </h3>
               </div>
-              <span className="text-[10px] font-mono tabular-nums font-bold px-2.5 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30">
+              <span className="text-[11px] font-mono tabular-nums font-bold px-2.5 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30">
                 {waitingQueue.length} unit
               </span>
             </div>
@@ -439,13 +478,15 @@ const CarwashQueue = () => {
                 <Clock size={28} strokeWidth={1.5} className="mb-2 text-muted-dark" />
                 <p className="text-xs font-semibold text-foreground">Tidak ada antrean baru</p>
                 <p className="text-[11px] text-muted mt-0.5 mb-3">Daftarkan mobil masuk melalui kasir.</p>
-                <Link
-                  to="/pos?tab=carwash"
-                  className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-1.5 bg-primary-soft hover:opacity-90 text-primary-soft-foreground border border-primary/25 rounded-full text-xs font-semibold transition-all tap-tactile"
-                >
-                  <Plus size={13} strokeWidth={2} />
-                  <span>Input Kendaraan di POS</span>
-                </Link>
+                {canAccessPos && (
+                  <Link
+                    to="/pos?tab=carwash"
+                    className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-1.5 bg-primary-soft hover:opacity-90 text-primary-soft-foreground border border-primary/25 rounded-lg text-xs font-semibold transition-all tap-tactile"
+                  >
+                    <Plus size={13} strokeWidth={2} />
+                    <span>Input Kendaraan di POS</span>
+                  </Link>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -455,10 +496,10 @@ const CarwashQueue = () => {
                     className="bg-subsurface p-3.5 rounded-xl border border-border hover:border-border-hover transition-all flex flex-col space-y-2.5 min-w-0 overflow-hidden"
                   >
                     <div className="flex items-start justify-between gap-2 min-w-0">
-                      <span className="font-mono text-lg font-black text-foreground tracking-wider shrink-0">
+                      <span className="license-plate-badge text-sm sm:text-base shrink-0">
                         {item.platNomor}
                       </span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border shrink-0 ${
+                      <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold uppercase border shrink-0 ${
                         item.kehadiran === 'TUNGGU'
                           ? 'bg-warning-bg text-warning border-warning/30'
                           : 'bg-primary-soft text-primary-soft-foreground border-primary/25'
@@ -484,7 +525,7 @@ const CarwashQueue = () => {
                       type="button"
                       disabled={updatingId === item.id}
                       onClick={() => handleStartWashing(item)}
-                      className="w-full min-h-[44px] py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs rounded-full transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                      className="w-full min-h-[44px] py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs rounded-lg btn-tactile-primary transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                     >
                       <Play size={13} strokeWidth={2} />
                       <span>Masuk Bay Cuci</span>
@@ -496,15 +537,15 @@ const CarwashQueue = () => {
           </div>
 
           {/* KOLOM 2: SEDANG DICUCI (BAY SLOTS) */}
-          <div className="bg-surface border border-border rounded-2xl p-3.5 flex flex-col space-y-3 min-h-[400px] shadow-xs">
-            <div className="flex items-center justify-between pb-2.5 border-b border-border">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-primary"></span>
-                <h3 className="font-bold text-xs uppercase tracking-wider text-foreground">
+          <div className="bg-surface border border-border rounded-xl p-3.5 flex flex-col space-y-3 min-h-[400px]">
+            <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-border">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-primary shrink-0"></span>
+                <h3 className="font-bold text-xs text-foreground">
                   Sedang Dicuci (Bay)
                 </h3>
               </div>
-              <span className="text-[10px] font-mono tabular-nums font-bold px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground border border-primary/25">
+              <span className="text-[11px] font-mono tabular-nums font-bold px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground border border-primary/25 whitespace-nowrap shrink-0">
                 {washingQueue.length} unit
               </span>
             </div>
@@ -522,11 +563,11 @@ const CarwashQueue = () => {
                     key={item.id}
                     className="bg-subsurface p-3.5 rounded-xl border border-border hover:border-border-active/60 transition-all flex flex-col space-y-2.5 min-w-0 overflow-hidden"
                   >
-                    <div className="flex items-start justify-between gap-2 min-w-0">
-                      <span className="font-mono text-lg font-black text-foreground tracking-wider shrink-0">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                      <span className="license-plate-badge text-sm sm:text-base">
                         {item.platNomor}
                       </span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-primary-soft text-primary-soft-foreground border border-primary/25 shrink-0 whitespace-nowrap">
+                      <span className="text-[11px] px-2 py-0.5 rounded-full font-bold uppercase bg-primary-soft text-primary-soft-foreground border border-primary/25 shrink-0 whitespace-nowrap">
                         Sedang Cuci
                       </span>
                     </div>
@@ -534,7 +575,7 @@ const CarwashQueue = () => {
                     <div className="text-xs text-foreground space-y-1 min-w-0">
                       <span
                         title={item.paket}
-                        className="inline-block max-w-full truncate text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase bg-primary-soft/70 text-primary-soft-foreground border border-primary/20"
+                        className="inline-block max-w-full truncate text-[11px] px-2.5 py-0.5 rounded-md font-semibold bg-primary-soft/70 text-primary-soft-foreground border border-primary/20"
                       >
                         {item.paket}
                       </span>
@@ -565,7 +606,7 @@ const CarwashQueue = () => {
                           tireShine: true
                         })
                       }}
-                      className="w-full min-h-[44px] py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs rounded-full transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] disabled:opacity-50 cursor-pointer"
+                      className="w-full min-h-[44px] py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-semibold text-xs rounded-lg btn-tactile-primary transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
                     >
                       <ShieldCheck size={13} strokeWidth={1.75} />
                       <span>Selesaikan Cuci (QC)</span>
@@ -577,15 +618,15 @@ const CarwashQueue = () => {
           </div>
 
           {/* KOLOM 3: SELESAI DICUCI & SIAP DIAMBIL */}
-          <div className="bg-surface border border-border rounded-2xl p-3.5 flex flex-col space-y-3 min-h-[400px] shadow-xs">
+          <div className="bg-surface border border-border rounded-xl p-3.5 flex flex-col space-y-3 min-h-[400px]">
             <div className="flex items-center justify-between pb-2.5 border-b border-border">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-success"></span>
-                <h3 className="font-bold text-xs uppercase tracking-wider text-foreground">
+                <h3 className="font-bold text-xs text-foreground">
                   Siap Diambil
                 </h3>
               </div>
-              <span className="text-[10px] font-mono tabular-nums font-bold px-2.5 py-0.5 rounded-full bg-success-bg text-success border border-success/30">
+              <span className="text-[11px] font-mono tabular-nums font-bold px-2.5 py-0.5 rounded-full bg-success-bg text-success border border-success/30">
                 {readyQueue.length} unit
               </span>
             </div>
@@ -604,10 +645,10 @@ const CarwashQueue = () => {
                     className="bg-subsurface p-3.5 rounded-xl border border-border hover:border-success/40 transition-all flex flex-col space-y-2.5 min-w-0 overflow-hidden"
                   >
                     <div className="flex items-start justify-between gap-2 min-w-0">
-                      <span className="font-mono text-lg font-black text-foreground tracking-wider shrink-0">
+                      <span className="license-plate-badge text-sm sm:text-base shrink-0">
                         {item.platNomor}
                       </span>
-                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase border shrink-0 ${
+                      <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold uppercase border shrink-0 ${
                         item.statusBayar === 'Selesai'
                           ? 'bg-success-bg text-success border-success/30'
                           : 'bg-warning-bg text-warning border-warning/30'
@@ -628,15 +669,25 @@ const CarwashQueue = () => {
                       </span>
                     </div>
 
-                    {item.noTelepon && (
-                      <button
-                        type="button"
-                        onClick={() => handleSendWhatsAppNotification(item)}
-                        className="w-full min-h-[44px] py-2 px-3 bg-success-bg hover:opacity-90 text-success border border-success/30 font-semibold text-xs rounded-full transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer"
-                      >
-                        <MessageCircle size={13} strokeWidth={1.75} />
-                        <span>Kirim Notifikasi WA</span>
-                      </button>
+                    {canSendQueueWa && (
+                      item.noTelepon ? (
+                        <button
+                          type="button"
+                          onClick={() => handleSendWhatsAppNotification(item)}
+                          className="w-full min-h-[44px] py-2 px-3 bg-success-bg hover:opacity-90 text-success border border-success/30 font-semibold text-xs rounded-lg transition-all flex items-center justify-center gap-1.5 active:scale-[0.98] cursor-pointer"
+                        >
+                          <MessageCircle size={13} strokeWidth={1.75} />
+                          <span>Kirim Notifikasi WA</span>
+                        </button>
+                      ) : (
+                        <span
+                          className="w-full min-h-[38px] py-1.5 px-3 bg-surface text-muted border border-border font-medium text-[11px] rounded-lg flex items-center justify-center gap-1.5"
+                          title="Isi No. HP pelanggan saat input POS untuk mengaktifkan tombol WA"
+                        >
+                          <MessageCircle size={12} strokeWidth={1.75} />
+                          <span>No. WA belum diisi</span>
+                        </span>
+                      )
                     )}
                   </div>
                 ))}
@@ -660,7 +711,7 @@ const CarwashQueue = () => {
             >
               <Clock size={16} strokeWidth={1.75} />
               <span>Dalam Proses</span>
-              <span className={`text-[10px] font-bold font-mono tabular-nums px-2 py-0.5 rounded-full ${
+              <span className={`text-[11px] font-bold font-mono tabular-nums px-2 py-0.5 rounded-full ${
                 pendingItems.length > 0
                   ? 'bg-warning-bg text-warning border border-warning/30'
                   : 'bg-subsurface text-muted border border-border'
@@ -680,7 +731,7 @@ const CarwashQueue = () => {
             >
               <CheckCircle size={16} strokeWidth={1.75} />
               <span>Selesai Dicuci</span>
-              <span className={`text-[10px] font-bold font-mono tabular-nums px-2 py-0.5 rounded-full ${
+              <span className={`text-[11px] font-bold font-mono tabular-nums px-2 py-0.5 rounded-full ${
                 selesaiItems.length > 0
                   ? 'bg-success-bg text-success border border-success/30'
                   : 'bg-subsurface text-muted border border-border'
@@ -740,7 +791,7 @@ const CarwashQueue = () => {
                 placeholder="Cari plat nomor, paket, atau kru..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-subsurface border border-border rounded-xl text-foreground placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 text-base sm:text-xs transition-colors"
+                className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-subsurface border border-border-hover rounded-xl text-foreground placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 text-base transition-colors"
               />
             </div>
           </div>
@@ -784,13 +835,15 @@ const CarwashQueue = () => {
                   <p className="text-xs text-muted max-w-md mb-2">
                     Tidak ditemukan data kendaraan pada {selectedDate} untuk filter ini.
                   </p>
-                  <Link
-                    to="/pos?tab=carwash"
-                    className="mt-3 min-h-[44px] inline-flex items-center gap-2 px-5 py-2 bg-primary hover:bg-primary-hover text-primary-foreground rounded-full font-semibold text-xs transition-all tap-tactile"
-                  >
-                    <Plus size={14} strokeWidth={2.5} />
-                    <span>Daftarkan Kendaraan Baru di Kasir</span>
-                  </Link>
+                  {canAccessPos && (
+                    <Link
+                      to="/pos?tab=carwash"
+                      className="mt-3 min-h-[44px] inline-flex items-center gap-2 px-5 py-2 bg-primary hover:bg-primary-hover text-primary-foreground rounded-full font-semibold text-xs transition-all tap-tactile"
+                    >
+                      <Plus size={14} strokeWidth={2.5} />
+                      <span>Daftarkan Kendaraan Baru di Kasir</span>
+                    </Link>
+                  )}
                   {!isToday && (
                     <button
                       type="button"
@@ -823,7 +876,7 @@ const CarwashQueue = () => {
                     {/* Top Row: Kehadiran & Status Bayar */}
                     <div className="flex justify-between items-start mb-4">
                       <span
-                        className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider border ${
+                        className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider border ${
                           isTunggu
                             ? 'bg-warning-bg text-warning border-warning/30'
                             : 'bg-primary-soft text-primary-soft-foreground border-primary/25'
@@ -833,7 +886,7 @@ const CarwashQueue = () => {
                       </span>
 
                       <span
-                        className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider flex items-center gap-1 border ${
+                        className={`text-[11px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider flex items-center gap-1 border ${
                           isSelesai
                             ? 'bg-success-bg text-success border-success/30'
                             : 'bg-warning-bg text-warning border-warning/30'
@@ -851,7 +904,7 @@ const CarwashQueue = () => {
                           {item.platNomor}
                         </h3>
                         {item.kondisiBodi && item.kondisiBodi !== 'Normal' && (
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-warning-bg text-warning font-bold border border-warning/30 inline-flex items-center gap-1 shrink-0">
+                          <span className="text-[11px] px-2 py-0.5 rounded-full bg-warning-bg text-warning font-bold border border-warning/30 inline-flex items-center gap-1 shrink-0">
                             <AlertTriangle size={11} />
                             <span>{item.kondisiBodi}</span>
                           </span>
@@ -863,7 +916,7 @@ const CarwashQueue = () => {
                           {item.model} • {item.ukuran} • {item.variant}
                         </p>
                         {item.catatanKendaraan && (
-                          <p className="text-[10px] text-warning bg-warning-bg/70 p-2 rounded-lg border border-warning/25 italic">
+                          <p className="text-[11px] text-warning bg-warning-bg/70 p-2 rounded-lg border border-warning/25 italic">
                             &quot;{item.catatanKendaraan}&quot;
                           </p>
                         )}
@@ -873,8 +926,8 @@ const CarwashQueue = () => {
                     {/* Status Pengerjaan & QC Actions */}
                     <div className="mt-4 pt-3 border-t border-border space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] uppercase font-bold text-muted-dark tracking-wider">Status Fisik:</span>
-                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1 border ${
+                        <span className="text-[11px] uppercase font-bold text-muted-dark tracking-wider">Status Fisik:</span>
+                        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full flex items-center gap-1 border ${
                           item.statusPengerjaan === 'Siap Diambil'
                             ? 'bg-success-bg text-success border-success/30'
                             : 'bg-primary-soft text-primary-soft-foreground border-primary/25'
@@ -904,16 +957,26 @@ const CarwashQueue = () => {
                           </button>
                         )}
 
-                        {item.noTelepon && (
-                          <button
-                            type="button"
-                            onClick={() => handleSendWhatsAppNotification(item)}
-                            className="min-h-[40px] py-1.5 px-3 bg-success-bg hover:opacity-90 text-success border border-success/30 font-semibold text-xs rounded-full transition-all flex items-center gap-1 active:scale-[0.98] cursor-pointer"
-                            title="Kirim Notifikasi Siap Diambil via WA"
-                          >
-                            <MessageCircle size={12} />
-                            <span>WA</span>
-                          </button>
+                        {canSendQueueWa && (
+                          item.noTelepon ? (
+                            <button
+                              type="button"
+                              onClick={() => handleSendWhatsAppNotification(item)}
+                              className="min-h-[40px] py-1.5 px-3 bg-success-bg hover:opacity-90 text-success border border-success/30 font-semibold text-xs rounded-full transition-all flex items-center gap-1 active:scale-[0.98] cursor-pointer"
+                              title="Kirim Notifikasi Siap Diambil via WA"
+                            >
+                              <MessageCircle size={12} />
+                              <span>WA</span>
+                            </button>
+                          ) : (
+                            <span
+                              className="min-h-[36px] py-1 px-2.5 bg-surface text-muted border border-border font-medium text-[11px] rounded-full inline-flex items-center gap-1"
+                              title="Nomor HP pelanggan belum diisi"
+                            >
+                              <MessageCircle size={11} />
+                              <span>No. WA kosong</span>
+                            </span>
+                          )
                         )}
                       </div>
                     </div>
@@ -952,7 +1015,7 @@ const CarwashQueue = () => {
 
       {/* MODAL: Quality Control & Handover Checklist */}
       {qcModalItem && (
-        <div className="fixed inset-0 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4 z-[9999] animate-fade-in">
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-[9999] animate-fade-in">
           <div className="bg-surface w-full max-w-md p-6 rounded-2xl shadow-2xl border border-border animate-pop-in text-foreground">
             <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
               <div className="flex items-center gap-2.5">

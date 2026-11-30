@@ -174,7 +174,7 @@ const LandingPage = () => {
   return (
     <div className="min-h-screen bg-canvas text-foreground">
       {/* Sticky Navbar */}
-      <header className="sticky top-0 z-40 h-16 bg-surface/95 backdrop-blur-md border-b border-border">
+      <header className="sticky top-0 z-40 h-16 bg-surface/95 border-b border-border">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <RelayLogo size="sm" />
@@ -211,7 +211,7 @@ const LandingPage = () => {
           <div className="flex items-center gap-2 shrink-0">
             <Link
               to="/panduan"
-              className="md:hidden inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-full bg-subsurface border border-border text-xs font-semibold text-primary"
+              className="md:hidden inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-subsurface border border-border text-xs font-semibold text-primary"
             >
               <BookOpen size={13} strokeWidth={1.75} />
               <span>Panduan</span>
@@ -219,23 +219,22 @@ const LandingPage = () => {
             {user ? (
               <Link
                 to="/dashboard"
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-all active:scale-[0.98]"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold btn-tactile-primary transition-all"
               >
                 <span>Buka Aplikasi</span>
-                <ArrowRight size={14} strokeWidth={2} />
               </Link>
             ) : (
               <>
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-full bg-surface hover:bg-surface-hover border border-border text-xs font-semibold text-foreground transition-all active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-xs font-semibold text-foreground transition-all active:scale-[0.98]"
                 >
                   <LogIn size={13} strokeWidth={1.75} />
                   <span>Masuk</span>
                 </Link>
                 <Link
                   to="/login?mode=register"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold transition-all active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold btn-tactile-primary transition-all"
                 >
                   <span>Coba Gratis 30 Hari</span>
                 </Link>
@@ -249,9 +248,12 @@ const LandingPage = () => {
       <section className="px-4 sm:px-6 pt-12 pb-10 sm:pt-16 sm:pb-14 border-b border-border bg-canvas">
         <div className="max-w-7xl mx-auto space-y-10">
           <div className="max-w-3xl space-y-5">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-soft border border-primary/25 text-[11px] font-bold uppercase tracking-wider text-primary-soft-foreground">
-              <span className="w-2 h-2 rounded-full bg-primary"></span>
-              <span>Beta Publik Gratis 30 Hari • Tanpa Kartu Kredit</span>
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-primary">
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="relay-baton-pill" />
+                <span className="relay-baton-node" />
+              </span>
+              <span>Beta Publik Gratis 30 Hari · Tanpa Kartu Kredit</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-foreground leading-tight">
@@ -267,38 +269,35 @@ const LandingPage = () => {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 to="/login?mode=register"
-                className="min-h-[44px] px-6 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98] shadow-xs"
+                className="min-h-[44px] px-6 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-semibold inline-flex items-center gap-2 transition-all btn-tactile-primary"
               >
                 <span>Mulai Uji Coba Gratis 30 Hari</span>
                 <ArrowRight size={16} strokeWidth={2} />
               </Link>
               <Link
                 to="/panduan"
-                className="min-h-[44px] px-5 rounded-full bg-surface hover:bg-surface-hover border border-border text-foreground text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+                className="min-h-[44px] px-5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98]"
               >
                 <BookOpen size={16} strokeWidth={1.75} className="text-primary" />
                 <span>Baca User Manual &amp; SOP</span>
               </Link>
               <Link
                 to="/login"
-                className="min-h-[44px] px-4 rounded-full text-muted hover:text-foreground text-sm font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-3 rounded-lg text-muted hover:text-foreground text-sm font-semibold inline-flex items-center gap-1.5"
               >
                 <span>Sudah punya akun? Masuk</span>
               </Link>
             </div>
           </div>
 
-          {/* Key Specs Strip */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {/* Architectural Spec Strip */}
+          <div className="bg-surface border border-border rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border">
             {METRICS_STRIP.map((m) => (
-              <div
-                key={m.label}
-                className="p-4 rounded-2xl bg-surface border border-border shadow-xs space-y-1"
-              >
-                <span className="block text-[10px] font-bold uppercase tracking-wider text-muted">
+              <div key={m.label} className="px-4 py-3.5 space-y-1">
+                <span className="block text-[11px] font-medium text-muted">
                   {m.label}
                 </span>
-                <span className="block text-sm sm:text-base font-bold font-mono tabular-nums text-primary">
+                <span className="block text-sm sm:text-base font-bold font-mono tabular-nums text-foreground">
                   {m.value}
                 </span>
               </div>
@@ -312,7 +311,7 @@ const LandingPage = () => {
         <div className="max-w-7xl mx-auto space-y-6">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div className="space-y-1.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+              <span className="text-xs font-semibold text-primary">
                 Tampilan Asli Aplikasi
               </span>
               <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
@@ -328,7 +327,6 @@ const LandingPage = () => {
               className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline shrink-0"
             >
               <span>Pelajari SOP di User Manual</span>
-              <ArrowRight size={14} strokeWidth={1.75} />
             </Link>
           </div>
 
@@ -343,7 +341,7 @@ const LandingPage = () => {
                   role="tab"
                   aria-selected={active}
                   onClick={() => setSelectedScreenshotId(item.id)}
-                  className={`min-h-[40px] px-4 rounded-full text-xs font-semibold border transition-all active:scale-[0.98] cursor-pointer ${
+                  className={`min-h-[40px] px-4 rounded-lg text-xs font-semibold border transition-all active:scale-[0.98] cursor-pointer ${
                     active
                       ? 'bg-selected-surface border-border-active text-primary-soft-foreground'
                       : 'bg-subsurface border-border text-muted hover:text-foreground hover:border-border-hover'
@@ -357,7 +355,7 @@ const LandingPage = () => {
 
           {/* Frame Showcase */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <div className="lg:col-span-8 rounded-2xl border border-border bg-subsurface overflow-hidden shadow-xs">
+            <div className="lg:col-span-8 rounded-xl border border-border bg-subsurface overflow-hidden">
               <div className="px-4 py-2.5 border-b border-border flex items-center justify-between gap-2 bg-surface">
                 <div className="flex items-center gap-2 text-xs text-muted font-mono">
                   <Monitor size={14} strokeWidth={1.75} className="text-primary" />
@@ -366,7 +364,7 @@ const LandingPage = () => {
                 <button
                   type="button"
                   onClick={() => setZoomedShot(activeShot)}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-full bg-subsurface hover:bg-surface-hover border border-border text-[11px] font-semibold text-foreground transition-all cursor-pointer"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg bg-subsurface hover:bg-surface-hover border border-border text-[11px] font-semibold text-foreground transition-all cursor-pointer"
                 >
                   <Maximize2 size={12} strokeWidth={1.75} />
                   <span>Perbesar Preview</span>
@@ -386,8 +384,8 @@ const LandingPage = () => {
               </button>
             </div>
 
-            <div className="lg:col-span-4 bg-canvas border border-border rounded-2xl p-5 space-y-4 shadow-xs">
-              <span className="inline-block px-2.5 py-0.5 rounded-full bg-primary-soft border border-primary/25 text-[10px] font-bold uppercase tracking-wider text-primary-soft-foreground">
+            <div className="lg:col-span-4 bg-canvas border border-border rounded-xl p-5 space-y-4">
+              <span className="inline-block px-2.5 py-0.5 rounded-md bg-primary-soft border border-primary/25 text-[11px] font-semibold text-primary-soft-foreground">
                 Detail Modul
               </span>
               <h3 className="text-lg font-bold text-foreground leading-snug">{activeShot.title}</h3>
@@ -405,10 +403,9 @@ const LandingPage = () => {
               <div className="pt-3 border-t border-border flex flex-wrap gap-2">
                 <Link
                   to="/login?mode=register"
-                  className="w-full min-h-[44px] rounded-full bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold flex items-center justify-center gap-1.5 transition-all active:scale-[0.98]"
+                  className="w-full min-h-[44px] rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold flex items-center justify-center gap-1.5 transition-all btn-tactile-primary"
                 >
                   <span>Coba Modul Ini Gratis 30 Hari</span>
-                  <ArrowRight size={14} strokeWidth={2} />
                 </Link>
               </div>
             </div>
@@ -418,9 +415,30 @@ const LandingPage = () => {
 
       {/* 3 Adaptive Business Modes */}
       <section id="model-bisnis" className="px-4 sm:px-6 py-14 border-b border-border bg-canvas">
-        <div className="max-w-7xl mx-auto space-y-6">
+        <div className="max-w-7xl mx-auto space-y-8">
+          {/* Signature Estafet Workflow Bar */}
+          <div className="bg-surface border border-border rounded-xl p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-0.5">
+              <span className="text-xs font-semibold text-primary">Arsitektur Estafet</span>
+              <p className="text-sm font-bold text-foreground">Serah-terima data otomatis antar stasiun tanpa input ulang</p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+              <span className="px-2.5 py-1.5 rounded-md bg-subsurface border border-border font-semibold text-foreground">01 Kasir &amp; Plat</span>
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="relay-baton-pill" />
+                <span className="relay-baton-node" />
+              </span>
+              <span className="px-2.5 py-1.5 rounded-md bg-subsurface border border-border font-semibold text-foreground">02 Bay Cuci</span>
+              <span className="inline-flex items-center gap-1" aria-hidden="true">
+                <span className="relay-baton-pill" />
+                <span className="relay-baton-node" />
+              </span>
+              <span className="px-2.5 py-1.5 rounded-md bg-primary-soft border border-primary/25 font-semibold text-primary-soft-foreground">03 Jurnal EMKM &amp; WA</span>
+            </div>
+          </div>
+
           <div className="space-y-1.5 max-w-2xl">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+            <span className="text-xs font-semibold text-primary">
               Menyesuaikan Jenis Usaha Anda
             </span>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
@@ -438,11 +456,11 @@ const LandingPage = () => {
               return (
                 <div
                   key={mode.code}
-                  className="bg-surface border border-border rounded-2xl p-5 flex flex-col justify-between gap-4 shadow-xs"
+                  className="bg-surface border border-border rounded-xl p-5 flex flex-col justify-between gap-4"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center ${mode.accent}`}>
+                      <div className={`w-10 h-10 rounded-lg border flex items-center justify-center ${mode.accent}`}>
                         <Icon size={18} strokeWidth={1.75} />
                       </div>
                       <span className="font-mono text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-subsurface border border-border text-muted">
@@ -467,11 +485,11 @@ const LandingPage = () => {
         </div>
       </section>
 
-      {/* 6 Core Capabilities */}
+      {/* 6 Core Capabilities (Architectural 2x3 Spec Matrix) */}
       <section id="fitur" className="px-4 sm:px-6 py-14 border-b border-border bg-surface">
         <div className="max-w-7xl mx-auto space-y-6">
           <div className="space-y-1.5 max-w-2xl">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-primary">
+            <span className="text-xs font-semibold text-primary">
               Arsitektur Pengendalian Internal
             </span>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
@@ -479,16 +497,21 @@ const LandingPage = () => {
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {CORE_FEATURES.map((feat) => {
+          <div className="border border-border rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 bg-border gap-[1px]">
+            {CORE_FEATURES.map((feat, idx) => {
               const Icon = feat.icon
               return (
                 <div
                   key={feat.title}
-                  className="bg-canvas border border-border rounded-2xl p-5 space-y-2.5 shadow-xs"
+                  className="bg-surface p-5 space-y-3"
                 >
-                  <div className="w-9 h-9 rounded-xl bg-primary-soft border border-primary/25 flex items-center justify-center text-primary">
-                    <Icon size={17} strokeWidth={1.75} />
+                  <div className="flex items-center justify-between">
+                    <div className="w-9 h-9 rounded-lg bg-subsurface border border-border flex items-center justify-center text-primary">
+                      <Icon size={17} strokeWidth={1.75} />
+                    </div>
+                    <span className="font-mono text-xs font-semibold text-muted">
+                      {String(idx + 1).padStart(2, '0')}
+                    </span>
                   </div>
                   <h3 className="text-sm font-bold text-foreground">{feat.title}</h3>
                   <p className="text-xs text-muted leading-relaxed">{feat.description}</p>
@@ -502,8 +525,8 @@ const LandingPage = () => {
       {/* Beta 30 Days + User Manual Banner */}
       <section id="beta" className="px-4 sm:px-6 py-14 bg-canvas">
         <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7 bg-surface border border-primary/25 rounded-2xl p-6 space-y-4 shadow-xs">
-            <div className="flex items-center gap-2 text-primary text-xs font-bold uppercase tracking-wider">
+          <div className="lg:col-span-7 bg-surface border border-primary/25 rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2 text-primary text-xs font-semibold">
               <ShieldCheck size={16} strokeWidth={1.75} />
               <span>Program Beta Publik Terbuka</span>
             </div>
@@ -518,23 +541,22 @@ const LandingPage = () => {
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 to="/login?mode=register"
-                className="min-h-[44px] px-5 rounded-full bg-primary hover:bg-primary-hover text-primary-foreground text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+                className="min-h-[44px] px-5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-all btn-tactile-primary"
               >
                 <span>Daftar &amp; Mulai Beta Sekarang</span>
-                <ArrowRight size={15} strokeWidth={2} />
               </Link>
               <Link
                 to="/login"
-                className="min-h-[44px] px-4 rounded-full bg-subsurface border border-border text-xs sm:text-sm font-semibold text-foreground inline-flex items-center gap-2 hover:bg-surface-hover"
+                className="min-h-[44px] px-4 rounded-lg bg-subsurface border border-border text-xs sm:text-sm font-semibold text-foreground inline-flex items-center gap-2 hover:bg-surface-hover"
               >
                 <span>Masuk ke Akun</span>
               </Link>
             </div>
           </div>
 
-          <div className="lg:col-span-5 bg-surface border border-border rounded-2xl p-6 flex flex-col justify-between gap-4 shadow-xs">
+          <div className="lg:col-span-5 bg-surface border border-border rounded-xl p-6 flex flex-col justify-between gap-4">
             <div className="space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-primary-soft border border-primary/25 flex items-center justify-center text-primary">
+              <div className="w-10 h-10 rounded-lg bg-subsurface border border-border flex items-center justify-center text-primary">
                 <BookOpen size={18} strokeWidth={1.75} />
               </div>
               <h3 className="text-lg font-bold text-foreground">User Manual &amp; SOP Staf</h3>
@@ -545,7 +567,7 @@ const LandingPage = () => {
             </div>
             <Link
               to="/panduan"
-              className="min-h-[44px] px-4 rounded-full bg-primary-soft hover:opacity-90 border border-primary/25 text-primary-soft-foreground text-xs sm:text-sm font-semibold inline-flex items-center justify-between transition-all active:scale-[0.98]"
+              className="min-h-[44px] px-4 rounded-lg bg-primary-soft hover:opacity-90 border border-primary/25 text-primary-soft-foreground text-xs sm:text-sm font-semibold inline-flex items-center justify-between transition-all active:scale-[0.98]"
             >
               <span>Buka Halaman User Manual (/panduan)</span>
               <ArrowRight size={15} strokeWidth={1.75} />
@@ -559,7 +581,7 @@ const LandingPage = () => {
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted">
           <div className="flex items-center gap-2">
             <RelayLogo size="xs" />
-            <span>&copy; 2026 RelayPOS Enterprise — Sistem Kasir Estafet &amp; ERP Akuntansi Multi-Tenant.</span>
+            <span>&copy; 2026 RelayPOS Enterprise | Sistem Kasir Estafet &amp; ERP Akuntansi Multi-Tenant.</span>
           </div>
           <div className="flex items-center gap-4 font-semibold text-muted">
             <Link to="/panduan" className="hover:text-foreground transition-colors">
@@ -578,7 +600,7 @@ const LandingPage = () => {
       {/* Lightbox Modal untuk Perbesar Screenshot */}
       {zoomedShot && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label={`Preview ${zoomedShot.tabLabel}`}

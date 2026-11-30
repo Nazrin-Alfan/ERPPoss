@@ -17,6 +17,7 @@ export {
   DialogBody,
   DialogFooter
 } from './Dialog'
+export { default as ConfirmDialog } from './ConfirmDialog'
 export { Tabs, TabsList, TabsTrigger, TabsContent } from './Tabs'
 export {
   TableContainer,

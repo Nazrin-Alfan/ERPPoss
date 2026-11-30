@@ -140,13 +140,14 @@ describe('Phase 3: UI Primitives, Brand Logo B3 & Token Hygiene Gate', () => {
     const html = renderToString(
       <>
         <Button variant="primary" size="cta" shortcut="F9">Bayar Sekarang</Button>
-        <Button variant="ink">Primary Ink</Button>
+        <Button variant="ink" shape="pill">Primary Ink</Button>
         <Button variant="destructive">Void Bill</Button>
       </>
     )
     expect(html).toContain('bg-primary')
     expect(html).toContain('text-primary-foreground')
     expect(html).toContain('h-14')
+    expect(html).toContain('rounded-lg')
     expect(html).toContain('rounded-full')
     expect(html).toContain('F9')
     expect(html).toContain('bg-ink')
@@ -198,10 +199,10 @@ describe('Phase 3: UI Primitives, Brand Logo B3 & Token Hygiene Gate', () => {
         <ErrorState title="Gagal sinkronisasi cabang" onRetry={() => {}} />
       </>
     )
-    expect(html).toContain('SHIMMER')
+    expect(html).toContain('Memuat data...')
     expect(html).toContain('Belum ada mutasi kas')
     expect(html).toContain('Catat Kas Masuk')
-    expect(html).toContain('SYNC_TIMEOUT')
+    expect(html).toContain('Gagal sinkronisasi cabang')
     expect(html).toContain('Coba Lagi')
   })
 

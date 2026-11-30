@@ -4,7 +4,6 @@ import {
   Store,
   User,
   UserCheck,
-  Sparkles,
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
@@ -309,13 +308,13 @@ export default function OnboardingWizardModal({
   }
 
   const modalContent = (
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-xs animate-fade-in overflow-y-auto">
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-4 bg-black/70 animate-fade-in overflow-y-auto">
       <div className="w-full max-w-2xl border border-border rounded-2xl shadow-2xl relative flex flex-col max-h-[92dvh] overflow-hidden my-auto bg-surface text-foreground">
         {/* Pinned Header Steps */}
         <div className="px-5 sm:px-7 pt-5 pb-4 border-b border-border shrink-0 bg-subsurface">
           <div className="flex items-center justify-between gap-2 mb-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary-soft border border-primary/25 text-primary-soft-foreground text-[11px] font-bold uppercase tracking-wider">
-              <Sparkles size={13} />
+              <Store size={13} />
               <span>{isGuidedExisting ? 'Setup Awal Toko' : 'Setup Outlet Baru'}</span>
             </div>
             {isGuidedExisting && (
@@ -401,7 +400,7 @@ export default function OnboardingWizardModal({
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {[
-                    { id: 'HYBRID', label: 'Hybrid (Cuci + Cafe)', icon: Sparkles },
+                    { id: 'HYBRID', label: 'Hybrid (Cuci + Cafe)', icon: Boxes },
                     { id: 'CARWASH', label: 'Carwash Saja', icon: Car },
                     { id: 'CAFE', label: 'Cafe / Resto Saja', icon: Coffee },
                   ].map((opt) => {

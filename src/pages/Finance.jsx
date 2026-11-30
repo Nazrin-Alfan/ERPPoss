@@ -13,7 +13,7 @@ import { supabase } from '../supabaseClient'
 import { financeService } from '../services/financeService'
 import { useAuth } from '../context/AuthContext'
 import { getTenantFeatures } from '../utils/businessCapabilities'
-import { isOwnerOrSuperAdmin } from '../constants/roles'
+import { ROLES, hasPermission, isOwnerOrSuperAdmin } from '../constants/roles'
 import { EXPENSE_CATEGORIES } from '../constants/transactionConstants'
 import { 
   DollarSign, 
@@ -23,7 +23,9 @@ import {
   ArrowUp,
   ArrowDown,
   SlidersHorizontal,
-  Plus, 
+  Plus,
+  Minus,
+  ArrowLeftRight,
   Trash2,
   AlertCircle,
   CheckCircle,
@@ -69,8 +71,12 @@ import BankMutationInboxTab from '../components/finance/BankMutationInboxTab'
 
 const Finance = () => {
   const { activeTenant, profile } = useAuth()
+  const currentRole = profile?.role || ROLES.KASIR
+  const roleOverrides = activeTenant?.role_overrides || null
   const features = getTenantFeatures(activeTenant?.business_type)
-  const canWithdrawOwnerPrive = isOwnerOrSuperAdmin(profile?.role)
+  const canWithdrawOwnerPrive = isOwnerOrSuperAdmin(currentRole)
+  const canManageBankIntegration = hasPermission(currentRole, 'CAN_MANAGE_BANK_INTEGRATION', roleOverrides)
+  const canDeleteFinance = hasPermission(currentRole, 'CAN_DELETE_FINANCE', roleOverrides)
 
   // Navigation & Loading States
   const [activeTab, setActiveTab] = useState('cashflow') // 'cashflow' | 'carwash' | 'cafe' | 'expenses' | 'bank_inbox'
@@ -82,8 +88,10 @@ const Finance = () => {
       setActiveTab('cashflow')
     } else if (activeTab === 'cafe' && !features.hasCafe) {
       setActiveTab('cashflow')
+    } else if (activeTab === 'bank_inbox' && !canManageBankIntegration) {
+      setActiveTab('cashflow')
     }
-  }, [activeTab, features.hasCarwash, features.hasCafe])
+  }, [activeTab, features.hasCarwash, features.hasCafe, canManageBankIntegration])
 
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -1609,6 +1617,10 @@ const Finance = () => {
 
   // 3. Open Edit Modal
   const handleOpenEdit = (item, type) => {
+    if (!canDeleteFinance) {
+      setError('Akses ditolak: Role Anda tidak memiliki izin untuk mengedit atau menghapus transaksi buku kas.')
+      return
+    }
     setEditingItem(item)
     if (type === 'cashflow') {
       setEditForm({
@@ -1761,6 +1773,10 @@ const Finance = () => {
 
   // 5. Delete Action
   const handleDeleteItem = async (item, type) => {
+    if (!canDeleteFinance) {
+      setError('Akses ditolak: Role Anda tidak memiliki izin untuk menghapus transaksi buku kas.')
+      return
+    }
     const label = type === 'cashflow' ? item.keterangan_transaksi :
                   type === 'carwash' ? `${item.plat_nomor || item.plat || ''} (${item.layanan || item.paket || ''})` :
                   type === 'cafe' ? `${item.nama_item || item.nama_menu} (ID: ${item.id_detail || item.id})` :
@@ -1866,43 +1882,48 @@ const Finance = () => {
         </div>
         <div className="flex gap-2.5 flex-wrap">
           <button
+            type="button"
             onClick={() => { setRefreshing(true); fetchFinanceData(); }}
             disabled={loading || refreshing}
-            className="flex items-center gap-1.5 px-3 py-2 bg-subsurface hover:bg-surface-hover text-foreground rounded-xl text-xs font-bold border border-border transition-all"
+            className="min-h-[44px] flex items-center gap-1.5 px-3.5 py-2 bg-subsurface hover:bg-surface-hover text-foreground rounded-xl text-xs font-bold border border-border transition-all cursor-pointer"
             title="Refresh Data"
           >
             <RefreshCw size={14} className={refreshing ? 'animate-spin text-primary' : ''} />
-            Refresh
+            <span>Refresh</span>
           </button>
           <button
+            type="button"
             onClick={() => setShowIncomeModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-primary-soft text-primary-foreground font-bold rounded-xl shadow-sm transition-all text-xs active:scale-[0.98]"
+            className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-xl shadow-sm transition-all text-xs active:scale-[0.98] cursor-pointer"
           >
             <Plus size={15} />
-            + Pemasukan
+            <span>Pemasukan</span>
           </button>
           <button
+            type="button"
             onClick={() => setShowExpenseModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-destructive-solid hover:bg-destructive-bg text-white font-bold rounded-xl shadow-sm transition-all text-xs active:scale-[0.98]"
+            className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 bg-destructive-solid hover:opacity-90 text-white font-bold rounded-xl shadow-sm transition-all text-xs active:scale-[0.98] cursor-pointer"
           >
-            <Plus size={15} />
-            + Pengeluaran
+            <Minus size={15} />
+            <span>Pengeluaran</span>
           </button>
           <button
+            type="button"
             onClick={() => setShowTransferModal(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-warning hover:bg-warning-bg text-ink-foreground font-bold rounded-xl shadow-sm transition-all text-xs active:scale-[0.98]"
+            className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 bg-surface hover:bg-surface-hover text-foreground font-bold rounded-xl border border-border-hover shadow-xs transition-all text-xs active:scale-[0.98] cursor-pointer"
           >
-            <RotateCcw size={14} />
-            ⇄ Pindah Saldo
+            <ArrowLeftRight size={14} className="text-warning" />
+            <span>Pindah Saldo</span>
           </button>
           {canWithdrawOwnerPrive && (
             <button
+              type="button"
               onClick={() => setShowWithdrawalModal(true)}
-              className="flex items-center gap-1.5 px-3.5 py-2 bg-primary hover:bg-primary-hover text-primary-foreground font-bold rounded-xl shadow-sm transition-all text-xs active:scale-[0.98]"
+              className="min-h-[44px] flex items-center gap-1.5 px-4 py-2 bg-ink hover:opacity-90 text-ink-foreground font-bold rounded-xl shadow-sm transition-all text-xs active:scale-[0.98] cursor-pointer"
               title="Tarik Prive Pemilik / Dividen tanpa merusak EBITDA"
             >
               <Wallet size={14} />
-              Tarik Prive Owner
+              <span>Tarik Prive Owner</span>
             </button>
           )}
         </div>
@@ -1926,7 +1947,7 @@ const Finance = () => {
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-xs text-muted px-1">
           <span className="font-bold uppercase tracking-wider text-[11px] text-muted">Ringkasan Finansial Akumulatif (Sepanjang Waktu)</span>
-          <span className="text-[10px] text-muted-dark">Total riil sistem sejak awal operasional</span>
+          <span className="text-[11px] text-muted-dark">Total riil sistem sejak awal operasional</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
           <div className="bg-surface border border-border p-4.5 rounded-2xl hover:border-border-hover transition-colors">
@@ -1934,7 +1955,7 @@ const Finance = () => {
             <h3 className={`text-2xl font-black mt-1.5 ${allTimeSummary.totalBalance >= 0 ? 'text-primary' : 'text-destructive'}`}>
               {formatRupiah(allTimeSummary.totalBalance)}
             </h3>
-            <span className="text-[10px] text-muted-dark mt-1 block">Net akumulasi seluruh pemasukan riil - pengeluaran riil</span>
+            <span className="text-[11px] text-muted-dark mt-1 block">Net akumulasi seluruh pemasukan riil - pengeluaran riil</span>
           </div>
           <div className="bg-surface border border-border p-4.5 rounded-2xl hover:border-border-hover transition-colors">
             <div className="flex justify-between items-center">
@@ -1942,7 +1963,7 @@ const Finance = () => {
               <ArrowUpRight size={16} className="text-primary" />
             </div>
             <h3 className="text-2xl font-bold text-foreground mt-1.5">{formatRupiah(allTimeSummary.totalIncome)}</h3>
-            <span className="text-[10px] text-muted-dark mt-1 block">Akumulasi struk lunas & kas masuk (di luar pindah saldo)</span>
+            <span className="text-[11px] text-muted-dark mt-1 block">Akumulasi struk lunas & kas masuk (di luar pindah saldo)</span>
           </div>
           <div className="bg-surface border border-border p-4.5 rounded-2xl hover:border-border-hover transition-colors">
             <div className="flex justify-between items-center">
@@ -1950,19 +1971,19 @@ const Finance = () => {
               <ArrowDownRight size={16} className="text-destructive" />
             </div>
             <h3 className="text-2xl font-bold text-foreground mt-1.5">{formatRupiah(allTimeSummary.totalExpense)}</h3>
-            <span className="text-[10px] text-muted-dark mt-1 block">Akumulasi beban operasional riil (di luar pindah saldo)</span>
+            <span className="text-[11px] text-muted-dark mt-1 block">Akumulasi beban operasional riil (di luar pindah saldo)</span>
           </div>
         </div>
       </div>
 
       {/* Real-Time Wallet Balances Cards (Laci Cash, Mandiri Utama, Mandiri Ops, Rekening R & Akun Tambahan) */}
       <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-xs text-muted px-1">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted px-1">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span className="font-bold uppercase tracking-wider text-[11px] text-muted">Posisi Saldo Riil per Dompet / Rekening</span>
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-primary-soft text-primary-soft-foreground border border-primary/30">REAL-TIME</span>
+            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-primary-soft text-primary-soft-foreground border border-primary/30 whitespace-nowrap shrink-0">REAL-TIME</span>
           </div>
-          <span className="text-[10px] text-muted-dark">Saldo fisik kasir & mutasi perbankan terintegrasi</span>
+          <span className="text-[11px] text-muted-dark">Saldo fisik kasir & mutasi perbankan terintegrasi</span>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
           {dynamicPosAccounts.map((acc, idx) => {
@@ -1973,14 +1994,14 @@ const Finance = () => {
             return (
               <div key={acc.pos || acc.id || idx} className="bg-surface border border-border p-3.5 rounded-xl flex items-center justify-between hover:border-border-hover transition-colors">
                 <div className="min-w-0 pr-2">
-                  <span className="text-muted-dark text-[10px] font-bold uppercase tracking-wider block truncate" title={acc.label || acc.pos}>
+                  <span className="text-muted-dark text-[11px] font-bold uppercase tracking-wider block truncate" title={acc.label || acc.pos}>
                     {acc.label || acc.pos}
                   </span>
                   <h4 className={`text-base md:text-lg font-black mt-0.5 truncate ${bal >= 0 ? (isCash ? 'text-foreground' : isQris ? 'text-warning' : 'text-primary') : 'text-destructive'}`}>
                     {formatRupiah(bal)}
                   </h4>
                 </div>
-                <div className={`px-2 py-1 h-7 rounded-lg flex items-center justify-center font-bold text-[10px] tracking-wider shrink-0 ${
+                <div className={`px-2 py-1 h-7 rounded-lg flex items-center justify-center font-bold text-[11px] tracking-wider shrink-0 ${
                   isCash ? 'bg-subsurface text-foreground' : isQris ? 'bg-warning-bg text-warning border border-warning/30' : 'bg-primary-soft text-primary-soft-foreground border border-primary/30'
                 }`}>
                   {shortBadge}
@@ -2079,7 +2100,7 @@ const Finance = () => {
                   aria-label="Tanggal mulai filter"
                   value={customStartDate}
                   onChange={(e) => setCustomStartDate(e.target.value)}
-                  className="bg-subsurface border border-border rounded-lg px-2.5 py-1 text-foreground text-xs"
+                  className="min-h-[44px] bg-subsurface border border-border-hover rounded-xl px-3 py-1.5 text-foreground text-base"
                 />
               </div>
               <div className="flex items-center gap-1.5 text-xs text-muted">
@@ -2089,7 +2110,7 @@ const Finance = () => {
                   aria-label="Tanggal akhir filter"
                   value={customEndDate}
                   onChange={(e) => setCustomEndDate(e.target.value)}
-                  className="bg-subsurface border border-border rounded-lg px-2.5 py-1 text-foreground text-xs"
+                  className="min-h-[44px] bg-subsurface border border-border-hover rounded-xl px-3 py-1.5 text-foreground text-base"
                 />
               </div>
             </div>
@@ -2097,17 +2118,18 @@ const Finance = () => {
 
           {/* Search Bar */}
           <div className="flex-1 min-w-[200px] relative ml-auto">
-            <Search size={14} className="absolute left-3 top-2.5 text-muted-dark" />
+            <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark pointer-events-none" />
             <input
               type="text"
+              aria-label="Cari keterangan, menu, plat nomor, kategori"
               placeholder="Cari keterangan, menu, plat nomor, kategori..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-subsurface border border-border rounded-xl pl-9 pr-8 py-1.5 text-xs text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring"
+              className="w-full min-h-[44px] bg-subsurface border border-border-hover rounded-xl pl-10 pr-10 py-2 text-base text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring"
             />
             {searchQuery && (
-              <button onClick={() => setSearchQuery('')} className="absolute right-2.5 top-2 text-muted-dark hover:text-foreground">
-                <X size={13} />
+              <button type="button" aria-label="Hapus pencarian" onClick={() => setSearchQuery('')} className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center rounded-full text-muted-dark hover:text-foreground cursor-pointer">
+                <X size={15} />
               </button>
             )}
           </div>
@@ -2121,7 +2143,7 @@ const Finance = () => {
           { id: 'carwash', label: '2. Log Carwash', icon: Car, count: filteredCarwash.length, visible: features.hasCarwash },
           { id: 'cafe', label: '3. Log Cafe (F&B)', icon: Coffee, count: filteredCafe.length, visible: features.hasCafe },
           { id: 'expenses', label: '4. Pengeluaran (Expenses)', icon: Receipt, count: filteredExpenses.length, visible: true },
-          { id: 'bank_inbox', label: '5. Inbox Mutasi Bank', icon: Mail, count: pendingBankDraftsCount, visible: true }
+          { id: 'bank_inbox', label: '5. Inbox Mutasi Bank', icon: Mail, count: pendingBankDraftsCount, visible: canManageBankIntegration }
         ].filter(t => t.visible).map(tab => {
           const Icon = tab.icon
           const isActive = activeTab === tab.id
@@ -2137,7 +2159,7 @@ const Finance = () => {
             >
               <Icon size={16} />
               <span>{tab.label}</span>
-              <span className={`text-[10px] px-2 py-0.5 rounded-full font-mono font-bold ${
+              <span className={`text-[11px] px-2 py-0.5 rounded-full font-mono font-bold ${
                 isActive ? 'bg-primary text-primary-foreground' : 'bg-subsurface text-muted'
               }`}>
                 {tab.count}
@@ -2153,16 +2175,16 @@ const Finance = () => {
           {/* Mini KPI Bar */}
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
             <div className="p-3 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Pemasukan Periode</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Pemasukan Periode</span>
               <p className="text-sm md:text-base font-black font-mono tabular-nums text-primary mt-1">{formatRupiah(cashflowKpis.totalInc)}</p>
             </div>
             <div className="p-3 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Pengeluaran Periode</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Pengeluaran Periode</span>
               <p className="text-sm md:text-base font-black font-mono tabular-nums text-destructive mt-1">{formatRupiah(cashflowKpis.totalExp)}</p>
             </div>
             {cashflowKpis.pocketNets.map((pk) => (
               <div key={pk.id} className="p-3 rounded-xl bg-subsurface border border-border">
-                <span className="text-[10px] text-muted-dark font-bold uppercase block truncate" title={`Net ${pk.label}`}>
+                <span className="text-[11px] text-muted-dark font-bold uppercase block truncate" title={`Net ${pk.label}`}>
                   Net {pk.label}
                 </span>
                 <p
@@ -2256,11 +2278,88 @@ const Finance = () => {
               </button>
             </div>
 
-            {/* Table */}
+            {/* Mobile Card-List (< 768px) */}
+            <div className="md:hidden space-y-2.5">
+              {paginatedList.length === 0 ? (
+                <div className="py-8 px-4 text-center text-muted bg-subsurface rounded-xl border border-border">
+                  <DollarSign size={28} className="mx-auto text-muted-dark mb-2 opacity-60" />
+                  <p className="font-bold text-sm text-foreground">Tidak ada log cashflow pada periode ini ({activePeriodLabel})</p>
+                  <button
+                    type="button"
+                    onClick={() => { setFilterPeriodMode('quick'); setQuickPreset('all'); }}
+                    className="mt-3 min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary-soft text-primary-soft-foreground border border-primary/30 text-xs font-bold transition-all cursor-pointer"
+                  >
+                    Tampilkan Semua Waktu ({cashflowList.length} Transaksi)
+                  </button>
+                </div>
+              ) : (
+                paginatedList.map(item => {
+                  const isPindah = isPindahSaldo(item)
+                  const isInc = parseFloat(item.pemasukan || 0) > 0
+                  const nominal = isInc ? item.pemasukan : item.pengeluaran
+                  return (
+                    <div key={`mob-${item.id_cashflow}`} className="bg-subsurface border border-border rounded-xl p-3.5 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[11px] font-mono text-muted">{item.tanggal}</span>
+                            {isPindah ? (
+                              <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-primary-soft text-primary-soft-foreground border border-primary/30">
+                                Pindah Saldo
+                              </span>
+                            ) : (
+                              <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${isInc ? 'bg-primary-soft text-primary-soft-foreground' : 'bg-destructive-bg text-destructive'}`}>
+                                {item.jenis || (isInc ? 'Pemasukan' : 'Pengeluaran')}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-sm font-bold text-foreground leading-snug">{item.keterangan_transaksi}</p>
+                        </div>
+                        <span className={`font-mono tabular-nums font-bold text-sm whitespace-nowrap shrink-0 ${isPindah ? 'text-primary' : (isInc ? 'text-primary' : 'text-destructive')}`}>
+                          {isInc ? '+' : '-'} {formatRupiah(nominal)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
+                        <span className="px-2 py-0.5 rounded font-mono text-[11px] text-muted bg-surface border border-border">
+                          {item.pos}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {canDeleteFinance && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEdit(item, 'cashflow')}
+                                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-surface border border-border text-muted hover:text-primary transition-colors cursor-pointer"
+                                title="Edit Transaksi"
+                                aria-label="Edit Transaksi"
+                              >
+                                <Edit2 size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteItem(item, 'cashflow')}
+                                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-surface border border-border text-muted hover:text-destructive transition-colors cursor-pointer"
+                                title="Hapus Transaksi"
+                                aria-label="Hapus Transaksi"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
+
+            {/* Desktop Table (>= 768px) */}
+            <div className="hidden md:block">
             <TableContainer>
               <Table>
                 <thead>
-                  <tr className="bg-subsurface/90 border-b border-border text-muted font-bold uppercase text-[10px] sm:text-xs">
+                  <tr className="bg-subsurface/90 border-b border-border text-muted font-bold uppercase text-[11px] sm:text-xs">
                     <th 
                       className="p-3 cursor-pointer select-none hover:bg-surface-hover transition-colors group"
                       onClick={() => handleSortToggle('tanggal')}
@@ -2337,21 +2436,21 @@ const Finance = () => {
                           <td className="p-3 text-muted font-mono">{item.tanggal}</td>
                           <td className="p-3">
                             {isPindah ? (
-                              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-primary-soft text-primary-soft-foreground border border-primary/30">
+                              <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-primary-soft text-primary-soft-foreground border border-primary/30">
                                 ⇄ Pindah Saldo
                               </span>
                             ) : (
-                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
                                 isInc ? 'bg-primary/10 text-primary' : 'bg-destructive-bg text-destructive'
                               }`}>
                                 {item.jenis || (isInc ? 'Pemasukan' : 'Pengeluaran')}
                               </span>
                             )}
-                            {item.kategori && !isPindah && <span className="ml-1 text-[10px] text-muted-dark font-sans">({item.kategori})</span>}
+                            {item.kategori && !isPindah && <span className="ml-1 text-[11px] text-muted-dark font-sans">({item.kategori})</span>}
                           </td>
                           <td className="p-3 font-semibold text-foreground max-w-xs truncate">{item.keterangan_transaksi}</td>
                           <td className="p-3">
-                            <span className="px-2 py-0.5 rounded font-mono text-[10px] text-muted bg-subsurface border border-border">
+                            <span className="px-2 py-0.5 rounded font-mono text-[11px] text-muted bg-subsurface border border-border">
                               {item.pos}
                             </span>
                           </td>
@@ -2359,24 +2458,28 @@ const Finance = () => {
                             isPindah ? 'text-primary' : (isInc ? 'text-primary' : 'text-destructive')
                           }`}>
                             {isInc ? '+' : '-'} {formatRupiah(nominal)}
-                            {isPindah && <span className="text-[9px] text-muted-dark block font-sans font-normal">[Mutasi Kas/Bank]</span>}
+                            {isPindah && <span className="text-[11px] text-muted-dark block font-sans font-normal">[Mutasi Kas/Bank]</span>}
                           </td>
                           <td className="p-3 text-center">
                             <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                onClick={() => handleOpenEdit(item, 'cashflow')}
-                                className="p-1 text-muted hover:text-primary transition-colors"
-                                title="Edit Transaksi"
-                              >
-                                <Edit2 size={14} />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteItem(item, 'cashflow')}
-                                className="p-1 text-muted hover:text-destructive transition-colors"
-                                title="Hapus Transaksi"
-                              >
-                                <Trash2 size={14} />
-                              </button>
+                              {canDeleteFinance && (
+                                <>
+                                  <button
+                                    onClick={() => handleOpenEdit(item, 'cashflow')}
+                                    className="p-1 text-muted hover:text-primary transition-colors"
+                                    title="Edit Transaksi"
+                                  >
+                                    <Edit2 size={14} />
+                                  </button>
+                                  <button
+                                    onClick={() => handleDeleteItem(item, 'cashflow')}
+                                    className="p-1 text-muted hover:text-destructive transition-colors"
+                                    title="Hapus Transaksi"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -2386,6 +2489,7 @@ const Finance = () => {
                 </tbody>
               </Table>
             </TableContainer>
+            </div>
 
             {/* Pagination Controls */}
             <div className="flex flex-col sm:flex-row justify-between items-center gap-3 pt-2 text-xs text-muted border-t border-border">
@@ -2395,7 +2499,7 @@ const Finance = () => {
                   aria-label="Jumlah baris per halaman"
                   value={pageSize}
                   onChange={(e) => setPageSize(parseInt(e.target.value))}
-                  className="bg-subsurface border border-border rounded-lg px-2.5 py-1 text-foreground text-xs font-semibold focus:outline-none focus:border-ring cursor-pointer"
+                  className="min-h-[44px] bg-subsurface border border-border-hover rounded-lg px-2.5 py-1 text-foreground text-base font-semibold focus:outline-none focus:border-ring cursor-pointer"
                 >
                   <option value={25}>25</option>
                   <option value={50}>50</option>
@@ -2435,19 +2539,19 @@ const Finance = () => {
           {/* Mini KPI Bar */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Total Unit Dicuci</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Total Unit Dicuci</span>
               <p className="text-base md:text-lg font-black text-foreground mt-1">{carwashKpis.units} Kendaraan</p>
             </div>
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Total Omzet Kotor</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Total Omzet Kotor</span>
               <p className="text-base md:text-lg font-black text-primary mt-1">{formatRupiah(carwashKpis.grossRev)}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Total Diskon Diberikan</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Total Diskon Diberikan</span>
               <p className="text-base md:text-lg font-black text-destructive mt-1">{formatRupiah(carwashKpis.discount)}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Omzet Bersih (Pemasukan)</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Omzet Bersih (Pemasukan)</span>
               <p className="text-base md:text-lg font-black text-primary mt-1">{formatRupiah(carwashKpis.netRev)}</p>
             </div>
           </div>
@@ -2495,7 +2599,7 @@ const Finance = () => {
             <TableContainer>
               <Table>
                 <thead>
-                  <tr className="bg-subsurface/90 border-b border-border text-muted font-bold uppercase text-[10px] sm:text-xs">
+                  <tr className="bg-subsurface/90 border-b border-border text-muted font-bold uppercase text-[11px] sm:text-xs">
                     <th 
                       className="p-3 cursor-pointer select-none hover:bg-surface-hover transition-colors group"
                       onClick={() => handleSortToggle('tanggal')}
@@ -2560,20 +2664,20 @@ const Finance = () => {
                     paginatedList.map(item => (
                       <tr key={item.id_carwash} className="hover:bg-subsurface/60 transition-colors">
                         <td className="p-3 font-mono text-muted">
-                          {item.tanggal} <span className="text-[10px] text-muted-dark">{item.jam || ''}</span>
+                          {item.tanggal} <span className="text-[11px] text-muted-dark">{item.jam || ''}</span>
                         </td>
                         <td className="p-3">
                           <span className="font-extrabold text-foreground font-mono">{item.plat_nomor}</span>
-                          <span className="text-[10px] text-muted block">{item.model || item.tipe_kendaraan}</span>
+                          <span className="text-[11px] text-muted block">{item.model || item.tipe_kendaraan}</span>
                         </td>
                         <td className="p-3 font-semibold text-foreground">{item.layanan}</td>
                         <td className="p-3">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-subsurface text-foreground">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-subsurface text-foreground">
                             {item.metode_bayar || 'CASH'}
                           </span>
                         </td>
                         <td className="p-3">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase ${
                             item.status === 'Selesai' ? 'bg-primary/10 text-primary' : 'bg-warning-bg text-warning'
                           }`}>
                             {item.status}
@@ -2582,27 +2686,31 @@ const Finance = () => {
                         <td className="p-3 text-right font-mono font-bold text-primary">
                           {formatRupiah(item.harga)}
                           {parseFloat(item.diskon) > 0 && (
-                            <span className="text-[10px] text-muted-dark block font-normal line-through">
+                            <span className="text-[11px] text-muted-dark block font-normal line-through">
                               {formatRupiah(parseFloat(item.harga) + parseFloat(item.diskon))}
                             </span>
                           )}
                         </td>
                         <td className="p-3 text-center">
                           <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              onClick={() => handleOpenEdit(item, 'carwash')}
-                              className="p-1 text-muted hover:text-primary transition-colors"
-                              title="Edit Transaksi"
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteItem(item, 'carwash')}
-                              className="p-1 text-muted hover:text-destructive transition-colors"
-                              title="Hapus Transaksi"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {canDeleteFinance && (
+                              <>
+                                <button
+                                  onClick={() => handleOpenEdit(item, 'carwash')}
+                                  className="p-1 text-muted hover:text-primary transition-colors"
+                                  title="Edit Transaksi"
+                                >
+                                  <Edit2 size={14} />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteItem(item, 'carwash')}
+                                  className="p-1 text-muted hover:text-destructive transition-colors"
+                                  title="Hapus Transaksi"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -2620,7 +2728,7 @@ const Finance = () => {
                   aria-label="Jumlah baris per halaman"
                   value={pageSize}
                   onChange={(e) => setPageSize(parseInt(e.target.value))}
-                  className="bg-subsurface border border-border rounded-lg px-2.5 py-1 text-foreground text-xs font-semibold focus:outline-none focus:border-ring cursor-pointer"
+                  className="min-h-[44px] bg-subsurface border border-border-hover rounded-lg px-2.5 py-1 text-foreground text-base font-semibold focus:outline-none focus:border-ring cursor-pointer"
                 >
                   <option value={25}>25</option>
                   <option value={50}>50</option>
@@ -2652,15 +2760,15 @@ const Finance = () => {
           {/* Mini KPI Bar */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Total Item / Porsi Terjual</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Total Item / Porsi Terjual</span>
               <p className="text-base md:text-lg font-black text-foreground mt-1">{cafeKpis.totalItems} Porsi/Item</p>
             </div>
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Menu Terlaris (Top Seller)</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Menu Terlaris (Top Seller)</span>
               <p className="text-base md:text-lg font-black text-primary mt-1 truncate">{cafeKpis.topSellingItem}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Total Omzet Cafe (F&B)</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Total Omzet Cafe (F&B)</span>
               <p className="text-base md:text-lg font-black text-primary mt-1">{formatRupiah(cafeKpis.totalRev)}</p>
             </div>
           </div>
@@ -2695,7 +2803,7 @@ const Finance = () => {
             <TableContainer>
               <Table>
                 <thead>
-                  <tr className="bg-subsurface/90 border-b border-border text-muted font-bold uppercase text-[10px] sm:text-xs">
+                  <tr className="bg-subsurface/90 border-b border-border text-muted font-bold uppercase text-[11px] sm:text-xs">
                     <th 
                       className="p-3 cursor-pointer select-none hover:bg-surface-hover transition-colors group"
                       onClick={() => handleSortToggle('tanggal')}
@@ -2768,11 +2876,11 @@ const Finance = () => {
                       <tr key={item.id_detail} className="hover:bg-surface-hover transition-colors">
                         <td className="p-3 font-mono text-muted">
                           {item.struk?.tanggal || '-'}
-                          <span className="text-[10px] text-muted-dark block">Kasir: {item.struk?.kasir || 'Admin'}</span>
+                          <span className="text-[11px] text-muted-dark block">Kasir: {item.struk?.kasir || 'Admin'}</span>
                         </td>
                         <td className="p-3 font-extrabold text-foreground">{item.nama_menu || item.nama_item || 'Menu'}</td>
                         <td className="p-3">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-subsurface text-foreground">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-subsurface text-foreground">
                             {item.kategori || 'Menu'}
                           </span>
                         </td>
@@ -2783,20 +2891,24 @@ const Finance = () => {
                         </td>
                         <td className="p-3 text-center">
                           <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              onClick={() => handleOpenEdit(item, 'cafe')}
-                              className="p-1 text-muted hover:text-primary transition-colors"
-                              title="Edit Transaksi"
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteItem(item, 'cafe')}
-                              className="p-1 text-muted hover:text-destructive transition-colors"
-                              title="Hapus Transaksi"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {canDeleteFinance && (
+                              <>
+                                <button
+                                  onClick={() => handleOpenEdit(item, 'cafe')}
+                                  className="p-1 text-muted hover:text-primary transition-colors"
+                                  title="Edit Transaksi"
+                                >
+                                  <Edit2 size={14} />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteItem(item, 'cafe')}
+                                  className="p-1 text-muted hover:text-destructive transition-colors"
+                                  title="Hapus Transaksi"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -2814,7 +2926,7 @@ const Finance = () => {
                   aria-label="Jumlah baris per halaman"
                   value={pageSize}
                   onChange={(e) => setPageSize(parseInt(e.target.value))}
-                  className="bg-subsurface border border-border rounded-lg px-2.5 py-1 text-foreground text-xs font-semibold focus:outline-none focus:border-ring cursor-pointer"
+                  className="min-h-[44px] bg-subsurface border border-border-hover rounded-lg px-2.5 py-1 text-foreground text-base font-semibold focus:outline-none focus:border-ring cursor-pointer"
                 >
                   <option value={25}>25</option>
                   <option value={50}>50</option>
@@ -2846,19 +2958,19 @@ const Finance = () => {
           {/* Mini KPI Bar */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Beban Operasional Murni</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Beban Operasional Murni</span>
               <p className="text-base md:text-lg font-black text-destructive mt-1">{formatRupiah(expensesKpis.opTotal)}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Belanja Bahan Baku</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Belanja Bahan Baku</span>
               <p className="text-base md:text-lg font-black text-warning mt-1">{formatRupiah(expensesKpis.rawTotal)}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Kasbon Karyawan</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Kasbon Karyawan</span>
               <p className="text-base md:text-lg font-black text-primary mt-1">{formatRupiah(expensesKpis.casbonTotal)}</p>
             </div>
             <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-              <span className="text-[10px] text-muted-dark font-bold uppercase">Total Seluruh Pengeluaran</span>
+              <span className="text-[11px] text-muted-dark font-bold uppercase">Total Seluruh Pengeluaran</span>
               <p className="text-base md:text-lg font-black text-foreground mt-1">{formatRupiah(expensesKpis.totalAll)}</p>
             </div>
           </div>
@@ -2932,7 +3044,7 @@ const Finance = () => {
             <TableContainer>
               <Table>
                 <thead>
-                  <tr className="bg-subsurface/90 border-b border-border text-muted font-bold uppercase text-[10px] sm:text-xs">
+                  <tr className="bg-subsurface/90 border-b border-border text-muted font-bold uppercase text-[11px] sm:text-xs">
                     <th 
                       className="p-3 cursor-pointer select-none hover:bg-surface-hover transition-colors group"
                       onClick={() => handleSortToggle('tanggal')}
@@ -3003,18 +3115,18 @@ const Finance = () => {
                     paginatedList.map(item => (
                       <tr key={item.id_pengeluaran} className="hover:bg-surface-hover transition-colors">
                         <td className="p-3 font-mono text-muted">
-                          {item.tanggal} <span className="text-[10px] text-muted-dark">{item.jam || ''}</span>
+                          {item.tanggal} <span className="text-[11px] text-muted-dark">{item.jam || ''}</span>
                         </td>
                         <td className="p-3 font-semibold text-foreground max-w-xs truncate">
                           {item.nama_pengeluaran || item.keterangan || '-'}
                         </td>
                         <td className="p-3">
-                          <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-subsurface text-foreground">
+                          <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-subsurface text-foreground">
                             {item.kategori || item.jenis || 'Operasional'}
                           </span>
                         </td>
                         <td className="p-3">
-                          <span className="px-2 py-0.5 rounded font-mono text-[10px] text-muted bg-subsurface border border-border">
+                          <span className="px-2 py-0.5 rounded font-mono text-[11px] text-muted bg-subsurface border border-border">
                             {item.pos || 'SALDO CASH'}
                           </span>
                         </td>
@@ -3023,20 +3135,24 @@ const Finance = () => {
                         </td>
                         <td className="p-3 text-center">
                           <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              onClick={() => handleOpenEdit(item, 'expenses')}
-                              className="p-1 text-muted hover:text-primary transition-colors"
-                              title="Edit Pengeluaran"
-                            >
-                              <Edit2 size={14} />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteItem(item, 'expenses')}
-                              className="p-1 text-muted hover:text-destructive transition-colors"
-                              title="Hapus Pengeluaran"
-                            >
-                              <Trash2 size={14} />
-                            </button>
+                            {canDeleteFinance && (
+                              <>
+                                <button
+                                  onClick={() => handleOpenEdit(item, 'expenses')}
+                                  className="p-1 text-muted hover:text-primary transition-colors"
+                                  title="Edit Pengeluaran"
+                                >
+                                  <Edit2 size={14} />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteItem(item, 'expenses')}
+                                  className="p-1 text-muted hover:text-destructive transition-colors"
+                                  title="Hapus Pengeluaran"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </>
+                            )}
                           </div>
                         </td>
                       </tr>
@@ -3054,7 +3170,7 @@ const Finance = () => {
                   aria-label="Jumlah baris per halaman"
                   value={pageSize}
                   onChange={(e) => setPageSize(parseInt(e.target.value))}
-                  className="bg-subsurface border border-border rounded-lg px-2.5 py-1 text-foreground text-xs font-semibold focus:outline-none focus:border-ring cursor-pointer"
+                  className="min-h-[44px] bg-subsurface border border-border-hover rounded-lg px-2.5 py-1 text-foreground text-base font-semibold focus:outline-none focus:border-ring cursor-pointer"
                 >
                   <option value={25}>25</option>
                   <option value={50}>50</option>
@@ -3081,7 +3197,7 @@ const Finance = () => {
       )}
 
       {/* TAB CONTENT 5: INBOX MUTASI BANK MANDIRI */}
-      {activeTab === 'bank_inbox' && (
+      {activeTab === 'bank_inbox' && canManageBankIntegration && (
         <BankMutationInboxTab
           pockets={dynamicPosAccounts}
           cashflowList={cashflowList}
@@ -3093,7 +3209,7 @@ const Finance = () => {
 
       {/* MODAL 1: CATAT PENGELUARAN BARU */}
       {showExpenseModal && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-2xl p-6 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col justify-between">
             <div>
               <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
@@ -3156,7 +3272,7 @@ const Finance = () => {
                       const remBal = currentBal - expenseNom
                       const isOverdraft = remBal < 0
                       return (
-                        <div className={`mt-1.5 px-2.5 py-1 rounded-lg text-[10px] font-mono flex items-center justify-between border ${
+                        <div className={`mt-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono flex items-center justify-between border ${
                           isOverdraft ? 'bg-destructive-bg border-destructive/30 text-destructive' : 'bg-subsurface border-border text-muted'
                         }`}>
                           <span>Saldo Kas: {formatRupiah(currentBal)}</span>
@@ -3255,7 +3371,7 @@ const Finance = () => {
                       variant="rose"
                       className="w-full"
                     />
-                    <span className="text-[10px] text-muted">
+                    <span className="text-[11px] text-muted">
                       * Otomatis memotong gaji bersih saat pembayaran upah di modul Karyawan.
                     </span>
                   </div>
@@ -3329,7 +3445,7 @@ const Finance = () => {
                         Catat Rincian Restok Barang Masuk (Sinkron ke Gudang / Inventori)
                       </span>
                     </label>
-                    <p className="text-[10px] text-muted-dark mt-1 ml-6">
+                    <p className="text-[11px] text-muted-dark mt-1 ml-6">
                       Aktifkan jika Anda ingin mencatat penambahan stok fisik SKU dan HPP per item ke database inventori. Jika tidak dicentang, transaksi dicatat cepat sebagai pengeluaran biaya langsung.
                     </p>
                   </div>
@@ -3376,7 +3492,7 @@ const Finance = () => {
                               className="w-full bg-subsurface border border-border rounded py-1.5 px-2 text-foreground text-xs text-center font-mono focus:outline-none focus:border-destructive"
                             />
                           </div>
-                          <span className="text-[10px] text-muted w-12 font-mono truncate">{item.satuan}</span>
+                          <span className="text-[11px] text-muted w-12 font-mono truncate">{item.satuan}</span>
                           <div className="flex-1 min-w-[120px]">
                             <input
                               type="text"
@@ -3429,7 +3545,7 @@ const Finance = () => {
 
       {/* MODAL 2: CATAT PEMASUKAN BARU */}
       {showIncomeModal && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-xl p-6 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col justify-between">
             <div>
               <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
@@ -3486,7 +3602,7 @@ const Finance = () => {
                       const incNom = parseFloat(incomeForm.nominal || 0)
                       const nextBal = currentBal + incNom
                       return (
-                        <div className="mt-1.5 px-2.5 py-1 rounded-lg text-[10px] font-mono flex items-center justify-between border bg-subsurface border-border text-muted">
+                        <div className="mt-1.5 px-2.5 py-1 rounded-lg text-[11px] font-mono flex items-center justify-between border bg-subsurface border-border text-muted">
                           <span>Saldo Kas: {formatRupiah(currentBal)}</span>
                           <span className="text-success font-bold">
                             Setelah Masuk: {formatRupiah(nextBal)}
@@ -3615,7 +3731,7 @@ const Finance = () => {
 
       {/* MODAL 2B: PINDAH SALDO (TRANSFER ANTAR REKENING/KAS) */}
       {showTransferModal && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in">
           <div className="bg-surface border border-border w-full max-w-xl p-6 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col justify-between animate-pop-in">
             <div>
               <div className="flex justify-between items-center border-b border-border pb-4 mb-4">
@@ -3673,7 +3789,7 @@ const Finance = () => {
                       const remBal = asalBal - tfNom
                       const isOverdraft = remBal < 0
                       return (
-                        <div className={`px-2 py-1 rounded text-[10px] font-mono flex justify-between border ${
+                        <div className={`px-2 py-1 rounded text-[11px] font-mono flex justify-between border ${
                           isOverdraft ? 'bg-destructive-bg border-destructive/30 text-destructive' : 'bg-surface border-border text-muted'
                         }`}>
                           <span>Saldo Asal: {formatRupiah(asalBal)}</span>
@@ -3707,7 +3823,7 @@ const Finance = () => {
                       const tfNom = parseFloat(transferForm.nominal || 0)
                       const nextBal = tujBal + tfNom
                       return (
-                        <div className="px-2 py-1 rounded text-[10px] font-mono flex justify-between border bg-surface border-border text-muted">
+                        <div className="px-2 py-1 rounded text-[11px] font-mono flex justify-between border bg-surface border-border text-muted">
                           <span>Saldo Tujuan: {formatRupiah(tujBal)}</span>
                           <span className="text-success font-bold">Setelah Masuk: {formatRupiah(nextBal)}</span>
                         </div>
@@ -3801,7 +3917,7 @@ const Finance = () => {
 
       {/* MODAL 3: EDIT TRANSAKSI (UNIVERSAL) */}
       {showEditModal && editForm.id && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50 overflow-y-auto">
           <div className="bg-surface border border-border w-full max-w-xl p-6 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col justify-between">
             <div>
               <div className="flex justify-between items-center border-b border-border pb-3 mb-4">
@@ -4148,7 +4264,7 @@ const Finance = () => {
 
       {/* CUSTOM POPUP MODAL: Alert / Confirm */}
       {customAlert && (
-        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] backdrop-blur-sm flex items-center justify-center p-4 z-[9999] animate-fade-in">
+        <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-[9999] animate-fade-in">
           <div className="bg-surface border border-border w-full max-w-sm p-6 rounded-2xl shadow-2xl animate-pop-in text-center">
             <div className="mb-4">
               {customAlert.title.includes('Hapus') || customAlert.title === 'Error' ? (

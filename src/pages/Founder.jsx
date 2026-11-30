@@ -31,7 +31,6 @@ import {
   ExternalLink,
   Plus,
   X,
-  Sparkles,
   Layers,
   ArrowRight,
   Download,
@@ -502,7 +501,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 px-4 py-3 rounded-2xl bg-primary-soft border border-primary/30 text-foreground text-xs font-bold shadow-2xl flex items-center gap-2.5 animate-bounce">
-          <Sparkles size={16} className="text-warning" />
+          <CheckCircle2 size={16} className="text-success" />
           <span>{toastMessage}</span>
         </div>
       )}
@@ -970,7 +969,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
 
       {/* Modal Terbitkan Tenant Baru */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
           <div className="w-full max-w-lg bg-surface border border-primary/30 rounded-3xl p-6 shadow-2xl relative max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
               <div className="flex items-center gap-2">
@@ -1111,12 +1110,12 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
 
       {/* Modal Kredensial Tenant Baru (WhatsApp Ready & Salin Kredensial) */}
       {createdTenantResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-md animate-fade-in overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
           <div className="w-full max-w-lg bg-surface border border-success/30 rounded-3xl p-6 shadow-2xl relative max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
               <div className="flex items-center gap-2">
                 <div className="p-2 rounded-xl bg-success-bg text-success border border-success/30">
-                  <Sparkles size={20} />
+                  <Layers size={20} />
                 </div>
                 <div>
                   <h3 className="font-bold text-foreground text-base">Kredensial Tenant Siap Dikirim!</h3>
@@ -1224,7 +1223,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
 
       {/* Modal Perpanjang Lisensi */}
       {renewingTenant && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
           <div className="w-full max-w-sm bg-surface border border-primary/30 rounded-3xl p-6 shadow-2xl relative max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
               <div className="flex items-center gap-2">
@@ -1278,7 +1277,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
       )}
       {/* Modal Konfirmasi Arsipkan Tenant (Soft Delete) */}
       {tenantToArchive && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
           <div className="w-full max-w-sm bg-surface border border-warning/30 rounded-3xl p-6 shadow-2xl relative my-auto">
             <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
               <div className="flex items-center gap-2">

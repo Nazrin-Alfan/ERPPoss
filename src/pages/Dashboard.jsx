@@ -14,7 +14,7 @@ import {
   Clock,
   Zap,
   BarChart3,
-  Bot,
+  SlidersHorizontal,
   AlertTriangle,
   CheckCircle,
   FileText,
@@ -32,7 +32,7 @@ import {
   ShoppingCart,
   Eye,
   MoreHorizontal,
-  Sparkles
+  Terminal
 } from 'lucide-react'
 import InteractiveCalendar from '../components/InteractiveCalendar'
 import AIPromptBuilderModal from '../components/dashboard/AIPromptBuilderModal'
@@ -1194,7 +1194,7 @@ const Dashboard = () => {
               style={tooltipPositionStyle}
               className={`pointer-events-none absolute top-2 z-20 ${openToLeft ? 'pr-3' : 'pl-3'}`}
             >
-              <div className="min-w-[188px] max-w-[228px] rounded-xl bg-surface border border-border shadow-xl p-2.5 text-xs animate-pop-in">
+              <div className="min-w-[188px] max-w-[228px] rounded-xl bg-surface border border-border shadow-md p-2.5 text-xs animate-pop-in">
                 <p className="text-[11px] font-bold text-foreground mb-1.5 border-b border-border pb-1">
                   {formatTrendDateLabel(activePoint.date)}
                 </p>
@@ -1282,9 +1282,7 @@ const Dashboard = () => {
                 strokeWidth="2.5"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                pathLength="1"
                 points={pointsOmzet}
-                className="animate-chart-draw"
               />
             )}
 
@@ -1298,7 +1296,6 @@ const Dashboard = () => {
                 strokeLinecap="round"
                 strokeLinejoin="round"
                 points={pointsExp}
-                className="animate-chart-area"
               />
             )}
 
@@ -1468,24 +1465,24 @@ const Dashboard = () => {
             )}
           </div>
 
-          {/* AI Data Studio & Quick Prompt Actions */}
+          {/* Data Studio & Quick Prompt Actions */}
           <button
             type="button"
             onClick={() => navigate('/ai-studio')}
-            className="min-h-[40px] px-4 py-1.5 rounded-full font-semibold transition-all duration-150 flex items-center gap-1.5 text-primary-soft-foreground bg-primary-soft hover:opacity-90 hover:-translate-y-0.5 hover:shadow-xs border border-primary/25 text-xs cursor-pointer active:scale-[0.98] shrink-0"
+            className="min-h-[40px] px-4 py-1.5 rounded-lg font-semibold transition-all duration-150 flex items-center gap-1.5 text-primary-soft-foreground bg-primary-soft hover:opacity-90 border border-primary/25 text-xs cursor-pointer active:scale-[0.98] shrink-0"
             title="Buka Workspace AI Data Studio & Canvas"
           >
-            <Sparkles size={14} strokeWidth={2} />
+            <Terminal size={14} strokeWidth={2} />
             <span>AI Data Studio</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowAIPromptModal(true)}
-            className="min-h-[40px] px-3.5 py-1.5 rounded-full font-semibold transition-all duration-150 flex items-center gap-1.5 text-muted hover:text-foreground bg-surface hover:bg-surface-hover hover:-translate-y-0.5 border border-border hover:border-border-hover text-xs cursor-pointer active:scale-[0.98] shrink-0"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-lg font-semibold transition-all duration-150 flex items-center gap-1.5 text-muted hover:text-foreground bg-surface hover:bg-surface-hover border border-border hover:border-border-hover text-xs cursor-pointer active:scale-[0.98] shrink-0"
             title="Buka Ringkasan Prompt Cepat"
           >
-            <Bot size={14} strokeWidth={1.75} />
+            <SlidersHorizontal size={14} strokeWidth={1.75} />
             <span>Prompt Cepat</span>
           </button>
 
@@ -1494,7 +1491,7 @@ const Dashboard = () => {
             type="button"
             onClick={fetchAllAnalyticsData}
             disabled={loading}
-            className="group min-w-[40px] min-h-[40px] flex items-center justify-center bg-surface hover:bg-surface-hover hover:-translate-y-0.5 border border-border hover:border-border-hover text-muted hover:text-foreground rounded-xl transition-all duration-150 cursor-pointer active:scale-[0.98] disabled:opacity-50 shrink-0"
+            className="group min-w-[40px] min-h-[40px] flex items-center justify-center bg-surface hover:bg-surface-hover border border-border hover:border-border-hover text-muted hover:text-foreground rounded-lg transition-all duration-150 cursor-pointer active:scale-[0.98] disabled:opacity-50 shrink-0"
             title="Refresh Data"
             aria-label="Refresh Data Dashboard"
           >
@@ -1511,15 +1508,15 @@ const Dashboard = () => {
       )}
 
       {/* Sektor Usaha & Aksi Cepat Navigation Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-surface p-2.5 sm:p-3 rounded-2xl border border-border shadow-xs">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-surface p-2.5 sm:p-3 rounded-xl border border-border">
         {/* Sektor Usaha Switcher */}
-        <div className="overflow-x-auto no-scrollbar max-w-full">
+        <div className="max-w-full">
           {tenantBusinessType === 'HYBRID' ? (
-            <div className="flex items-center gap-1 bg-subsurface p-1 rounded-xl border border-border text-xs shrink-0 flex-nowrap">
+            <div className="flex flex-wrap items-center gap-1 bg-subsurface p-1 rounded-xl border border-border text-xs">
               <button
                 type="button"
                 onClick={() => setActiveSection('ALL')}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
                   activeSection === 'ALL'
                     ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-muted hover:text-foreground hover:bg-surface'
@@ -1531,7 +1528,7 @@ const Dashboard = () => {
               <button
                 type="button"
                 onClick={() => setActiveSection('CAFE')}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
                   activeSection === 'CAFE'
                     ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-muted hover:text-foreground hover:bg-surface'
@@ -1543,7 +1540,7 @@ const Dashboard = () => {
               <button
                 type="button"
                 onClick={() => setActiveSection('CARWASH')}
-                className={`min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
+                className={`min-h-[40px] sm:min-h-[36px] px-3 py-1.5 rounded-lg font-semibold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap active:scale-[0.98] ${
                   activeSection === 'CARWASH'
                     ? 'bg-primary text-primary-foreground shadow-xs'
                     : 'text-muted hover:text-foreground hover:bg-surface'
@@ -1571,11 +1568,11 @@ const Dashboard = () => {
         </div>
 
         {/* Quick Navigation Links */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full flex-nowrap shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 max-w-full">
           <button
             type="button"
             onClick={() => navigate('/pos')}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-subsurface hover:bg-surface-hover hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-xs text-foreground border border-border text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-[0.98] whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-subsurface hover:bg-surface-hover hover:border-border-hover text-foreground border border-border text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-[0.98] whitespace-nowrap"
           >
             <Coffee size={13} strokeWidth={1.75} className="text-warning" />
             <span>Kasir POS</span>
@@ -1584,7 +1581,7 @@ const Dashboard = () => {
             <button
               type="button"
               onClick={() => navigate('/queue')}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-subsurface hover:bg-surface-hover hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-xs text-foreground border border-border text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-[0.98] whitespace-nowrap"
+              className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-subsurface hover:bg-surface-hover hover:border-border-hover text-foreground border border-border text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-[0.98] whitespace-nowrap"
             >
               <Car size={13} strokeWidth={1.75} className="text-primary" />
               <span>Antrean</span>
@@ -1593,7 +1590,7 @@ const Dashboard = () => {
           <button
             type="button"
             onClick={() => navigate('/finance')}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-subsurface hover:bg-surface-hover hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-xs text-foreground border border-border text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-[0.98] whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-subsurface hover:bg-surface-hover hover:border-border-hover text-foreground border border-border text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-[0.98] whitespace-nowrap"
           >
             <DollarSign size={13} strokeWidth={1.75} className="text-success" />
             <span>Buku Kas</span>
@@ -1601,7 +1598,7 @@ const Dashboard = () => {
           <button
             type="button"
             onClick={() => navigate('/reports')}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-full bg-subsurface hover:bg-surface-hover hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-xs text-foreground border border-border text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-[0.98] whitespace-nowrap"
+            className="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-subsurface hover:bg-surface-hover hover:border-border-hover text-foreground border border-border text-xs font-semibold transition-all duration-150 flex items-center gap-1.5 cursor-pointer active:scale-[0.98] whitespace-nowrap"
           >
             <FileText size={13} strokeWidth={1.75} className="text-destructive" />
             <span>Laporan</span>
@@ -1609,19 +1606,19 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* Ringkasan Laporan Hari Ini (Selalu Tampil Pertama di Atas) */}
+      {/* Ringkasan Laporan Hari Ini (Decision-First Financial Strip) */}
       <section
         data-testid="today-live-report-card"
-        className="bg-surface border border-border rounded-2xl p-4 shadow-xs space-y-3"
+        className="bg-surface border border-border rounded-xl p-4 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-2 h-2 rounded-full bg-success shrink-0" />
+            <span className="relay-baton-pill" aria-hidden="true" />
             <h2 className="text-sm font-bold text-foreground">Laporan Hari Ini</h2>
             <span className="text-[11px] font-medium text-muted truncate">• {todayFormattedDate}</span>
           </div>
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-success-bg text-success border border-success/30 whitespace-nowrap">
+            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-success-bg text-success border border-success/30 whitespace-nowrap">
               Kasir Live
             </span>
             <button
@@ -1635,10 +1632,10 @@ const Dashboard = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="p-3 rounded-xl bg-subsurface border border-border">
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-border bg-subsurface/60 rounded-xl border border-border overflow-hidden">
+          <div className="p-3.5 bg-surface/60">
             <span className="text-[11px] font-semibold text-muted block">Total Bruto Hari Ini</span>
-            <p className="text-base sm:text-lg font-bold text-foreground font-mono tabular-nums mt-0.5">
+            <p className="text-xl sm:text-2xl font-bold text-foreground font-mono tabular-nums mt-0.5 tracking-tight">
               {formatRupiah(dailyCashierRecap.totalOmzet)}
             </p>
             <span className="text-[11px] text-muted font-mono tabular-nums">
@@ -1646,9 +1643,9 @@ const Dashboard = () => {
             </span>
           </div>
 
-          <div className="p-3 rounded-xl bg-subsurface border border-border">
+          <div className="p-3.5">
             <span className="text-[11px] font-semibold text-muted block">Uang Fisik / Cash</span>
-            <p className="text-base sm:text-lg font-bold text-success font-mono tabular-nums mt-0.5">
+            <p className="text-base sm:text-lg font-bold text-success font-mono tabular-nums mt-1">
               {formatRupiah(dailyCashierRecap.totalCash)}
             </p>
             <span className="text-[11px] text-muted font-mono tabular-nums">
@@ -1656,9 +1653,9 @@ const Dashboard = () => {
             </span>
           </div>
 
-          <div className="p-3 rounded-xl bg-subsurface border border-border">
+          <div className="p-3.5">
             <span className="text-[11px] font-semibold text-muted block">QRIS &amp; Non-Tunai</span>
-            <p className="text-base sm:text-lg font-bold text-primary font-mono tabular-nums mt-0.5">
+            <p className="text-base sm:text-lg font-bold text-primary font-mono tabular-nums mt-1">
               {formatRupiah(dailyCashierRecap.totalNonCash)}
             </p>
             <span className="text-[11px] text-muted font-mono tabular-nums">
@@ -1667,9 +1664,9 @@ const Dashboard = () => {
           </div>
 
           {tenantBusinessType !== 'CAFE' ? (
-            <div className="p-3 rounded-xl bg-subsurface border border-border">
+            <div className="p-3.5">
               <span className="text-[11px] font-semibold text-muted block">Antrean Cuci Hari Ini</span>
-              <p className="text-base sm:text-lg font-bold text-foreground font-mono tabular-nums mt-0.5">
+              <p className="text-base sm:text-lg font-bold text-foreground font-mono tabular-nums mt-1">
                 {activeQueueSummary.totalToday} unit
               </p>
               <span className="text-[11px] text-muted font-mono tabular-nums">
@@ -1677,9 +1674,9 @@ const Dashboard = () => {
               </span>
             </div>
           ) : (
-            <div className="p-3 rounded-xl bg-subsurface border border-border">
+            <div className="p-3.5">
               <span className="text-[11px] font-semibold text-muted block">Porsi Cafe Hari Ini</span>
-              <p className="text-base sm:text-lg font-bold text-warning font-mono tabular-nums mt-0.5">
+              <p className="text-base sm:text-lg font-bold text-warning font-mono tabular-nums mt-1">
                 {todayCafeItemsCount} porsi
               </p>
               <span className="text-[11px] text-muted">
@@ -1690,15 +1687,15 @@ const Dashboard = () => {
         </div>
       </section>
 
-      {/* Main Dashboard Grid: Bento KPIs */}
+      {/* Main Dashboard Grid: KPIs */}
       <div className="space-y-6">
-        {/* Top Row - Key Metrics (4 Bento Cards) */}
+        {/* Top Row - Key Metrics */}
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
           {/* Mode ALL (Sinergi Holding) */}
           {activeSection === 'ALL' && (
             <>
               {/* Metric 1: Total Pendapatan (Omzet) */}
-              <div key="ALL-kpi-1" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up">
+              <div key="ALL-kpi-1" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group">
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="text-xs font-medium text-muted">Total Pendapatan (Omzet)</p>
@@ -1706,7 +1703,7 @@ const Dashboard = () => {
                       {formatRupiah(overviewStats.totalRevenue)}
                     </h3>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground border border-primary/25 font-mono tabular-nums shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground border border-primary/25 font-mono tabular-nums shrink-0">
                     <Receipt size={12} strokeWidth={2} />
                     {filteredStrukByTime.length > 0 ? `${filteredStrukByTime.length} Struk` : (overviewStats.totalRevenue > 0 ? 'Aktif' : '0 Transaksi')}
                   </span>
@@ -1726,14 +1723,14 @@ const Dashboard = () => {
               <div
                 key="ALL-kpi-2"
                 onClick={() => { setSelectedExpenseDivision('ALL'); setShowExpenseModal(true) }}
-                className="bg-surface border border-border hover:border-destructive/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group cursor-pointer active:scale-[0.99] animate-slide-up delay-100"
+                className="bg-surface border border-border hover:border-destructive/45 rounded-xl p-5 flex flex-col justify-between transition-colors group cursor-pointer active:scale-[0.99] animate-slide-up delay-100"
                 title="Klik untuk melihat rincian seluruh pengeluaran toko"
               >
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <div className="flex items-center gap-1.5">
                       <p className="text-xs font-medium text-muted">Total Pengeluaran &amp; Biaya</p>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-destructive-bg text-destructive font-semibold flex items-center gap-0.5">
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-destructive-bg text-destructive font-semibold flex items-center gap-0.5">
                         <Eye size={10} />
                         Detail
                       </span>
@@ -1742,7 +1739,7 @@ const Dashboard = () => {
                       {formatRupiah(segmentedExpenses.totalExpenses)}
                     </h3>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-destructive-bg text-destructive border border-destructive/30 font-mono tabular-nums shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-destructive-bg text-destructive border border-destructive/30 font-mono tabular-nums shrink-0">
                     <TrendingDown size={12} strokeWidth={2} />
                     {cfoHealth.expenseRatio === '0.0' && segmentedExpenses.totalExpenses > 0 ? 'Beban Riil' : `${cfoHealth.expenseRatio}% Beban`}
                   </span>
@@ -1754,13 +1751,13 @@ const Dashboard = () => {
                   </div>
                   <div className="flex justify-between text-[11px] font-mono tabular-nums">
                     <span className="text-muted">Bersama: {formatRupiah(segmentedExpenses.sharedExp)}</span>
-                    <span className="text-primary text-[10px] font-sans font-semibold group-hover:translate-x-0.5 transition-transform">Klik rincian ➔</span>
+                    <span className="text-primary text-[11px] font-sans font-semibold group-hover:translate-x-0.5 transition-transform">Klik rincian ➔</span>
                   </div>
                 </div>
               </div>
 
               {/* Metric 3: Laba Bersih Operasional */}
-              <div key="ALL-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up delay-200">
+              <div key="ALL-kpi-3" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group delay-200">
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="text-xs font-medium text-muted">Laba Bersih Operasional</p>
@@ -1768,7 +1765,7 @@ const Dashboard = () => {
                       {formatRupiah(segmentedExpenses.holdingNetProfit)}
                     </h3>
                   </div>
-                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono tabular-nums shrink-0 border transition-transform duration-200 group-hover:scale-[1.03] ${
+                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono tabular-nums shrink-0 border ${
                     segmentedExpenses.holdingNetProfit >= 0 ? 'bg-success-bg text-success border-success/30' : 'bg-destructive-bg text-destructive border-destructive/30'
                   }`}>
                     {segmentedExpenses.holdingNetProfit >= 0 ? <TrendingUp size={12} strokeWidth={2} /> : <TrendingDown size={12} strokeWidth={2} />}
@@ -1801,7 +1798,7 @@ const Dashboard = () => {
               </div>
 
               {/* Metric 4: Likuiditas Kas & Sinergi Toko */}
-              <div key="ALL-kpi-4" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up delay-300">
+              <div key="ALL-kpi-4" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group delay-300">
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="text-xs font-medium text-muted">Likuiditas Kas &amp; Sinergi Toko</p>
@@ -1830,7 +1827,7 @@ const Dashboard = () => {
           {activeSection === 'CARWASH' && (
             <>
               {/* CW Card 1: Omzet Divisi Carwash */}
-              <div key="CW-kpi-1" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up">
+              <div key="CW-kpi-1" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5">
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="text-xs font-medium text-muted">Omzet Divisi Carwash</p>
@@ -1864,7 +1861,7 @@ const Dashboard = () => {
                   <div>
                     <div className="flex items-center gap-1.5">
                       <p className="text-xs font-medium text-muted">Pengeluaran Carwash</p>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-primary-soft text-primary-soft-foreground font-semibold flex items-center gap-0.5">
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-primary-soft text-primary-soft-foreground font-semibold flex items-center gap-0.5">
                         <Eye size={10} />
                         Detail
                       </span>
@@ -1889,7 +1886,7 @@ const Dashboard = () => {
               </div>
 
               {/* CW Card 3: Kas Bersih Carwash (Net Profit) */}
-              <div key="CW-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up delay-200">
+              <div key="CW-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-200">
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="text-xs font-medium text-muted">Kas Bersih Carwash</p>
@@ -1915,7 +1912,7 @@ const Dashboard = () => {
               </div>
 
               {/* CW Card 4: Volume & Utilisasi Bay */}
-              <div key="CW-kpi-4" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up delay-300">
+              <div key="CW-kpi-4" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-300">
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="text-xs font-medium text-muted">Utilisasi Bay Cuci</p>
@@ -1944,7 +1941,7 @@ const Dashboard = () => {
           {activeSection === 'CAFE' && (
             <>
               {/* Cafe Card 1: Omzet Divisi Cafe */}
-              <div key="CAFE-kpi-1" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up">
+              <div key="CAFE-kpi-1" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5">
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="text-xs font-medium text-muted">Omzet Divisi Cafe &amp; Resto</p>
@@ -1978,7 +1975,7 @@ const Dashboard = () => {
                   <div>
                     <div className="flex items-center gap-1.5">
                       <p className="text-xs font-medium text-muted">Pengeluaran Cafe &amp; Resto</p>
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-warning-bg text-warning font-semibold flex items-center gap-0.5">
+                      <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-warning-bg text-warning font-semibold flex items-center gap-0.5">
                         <Eye size={10} />
                         Detail
                       </span>
@@ -2003,7 +2000,7 @@ const Dashboard = () => {
               </div>
 
               {/* Cafe Card 3: Kas Bersih Cafe (Net Profit) */}
-              <div key="CAFE-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up delay-200">
+              <div key="CAFE-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-200">
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="text-xs font-medium text-muted">Kas Bersih Cafe</p>
@@ -2029,7 +2026,7 @@ const Dashboard = () => {
               </div>
 
               {/* Cafe Card 4: Top Seller Menu & AOV */}
-              <div key="CAFE-kpi-4" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group animate-slide-up delay-300">
+              <div key="CAFE-kpi-4" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-300">
                 <div className="flex justify-between items-start gap-2">
                   <div className="min-w-0 pr-2">
                     <p className="text-xs font-medium text-muted">Menu Terlaris (Champion)</p>
@@ -2058,7 +2055,7 @@ const Dashboard = () => {
         {/* Second Row - Charts in 6-6 columns (Sales Performance & Revenue Breakdown) */}
         <div className="grid gap-4 sm:gap-6 grid-cols-1 xl:grid-cols-2">
           {/* Chart 1: Sales Performance (Area Chart) */}
-          <div className="bg-surface border border-border hover:border-border-hover rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all duration-200 animate-slide-up delay-200">
+          <div className="bg-surface border border-border hover:border-border-hover rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all duration-200">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-4 border-b border-border">
               <div>
                 <h3 className="text-base font-bold text-foreground">Sales Performance</h3>
@@ -2101,7 +2098,7 @@ const Dashboard = () => {
           </div>
 
           {/* Chart 2: Revenue & Expense Breakdown by Source */}
-          <div className="bg-surface border border-border hover:border-border-hover rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all duration-200 animate-slide-up delay-300">
+          <div className="bg-surface border border-border hover:border-border-hover rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all duration-200">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-4 border-b border-border">
               <div>
                 <h3 className="text-base font-bold text-foreground">
@@ -2511,7 +2508,7 @@ const Dashboard = () => {
         {/* Third Row - Two Column Layout (Recent Transactions & Top Products) */}
         <div className="grid gap-4 sm:gap-6 grid-cols-1 xl:grid-cols-2">
           {/* Column 1: Recent Transactions */}
-          <div className="bg-surface border border-border hover:border-border-hover rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all duration-200 animate-slide-up delay-300">
+          <div className="bg-surface border border-border hover:border-border-hover rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div>
                 <h3 className="text-base font-bold text-foreground">Recent Transactions</h3>
@@ -2543,7 +2540,7 @@ const Dashboard = () => {
                       </div>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
                         <p className="text-[11px] text-muted truncate">{tx.customer.email}</p>
-                        <span className="text-[10px] text-muted-dark font-mono tabular-nums shrink-0">{tx.date}</span>
+                        <span className="text-[11px] text-muted-dark font-mono tabular-nums shrink-0">{tx.date}</span>
                       </div>
                     </div>
                   </div>
@@ -2560,7 +2557,7 @@ const Dashboard = () => {
           </div>
 
           {/* Column 2: Top Products & Services */}
-          <div className="bg-surface border border-border hover:border-border-hover rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all duration-200 animate-slide-up delay-400">
+          <div className="bg-surface border border-border hover:border-border-hover rounded-2xl p-5 flex flex-col justify-between shadow-xs hover:shadow-sm transition-all duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-border">
               <div>
                 <h3 className="text-base font-bold text-foreground">Top Products &amp; Services</h3>
@@ -2592,7 +2589,7 @@ const Dashboard = () => {
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <p className="text-xs font-bold text-foreground truncate">{prod.name}</p>
-                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-surface border border-border text-muted shrink-0 font-medium">
+                          <span className="text-[11px] px-2 py-0.5 rounded-md bg-surface border border-border text-muted shrink-0 font-medium">
                             {prod.category}
                           </span>
                         </div>
@@ -2605,7 +2602,7 @@ const Dashboard = () => {
                           <span>•</span>
                           <span className="font-mono tabular-nums text-warning font-semibold">{prod.sales} order</span>
                         </div>
-                        <span className="text-[10px] text-success font-semibold font-mono bg-success-bg px-2 py-0.5 rounded-full border border-success/30">
+                        <span className="text-[11px] text-success font-semibold font-mono bg-success-bg px-2 py-0.5 rounded-full border border-success/30">
                           {prod.growth}
                         </span>
                       </div>
@@ -2678,22 +2675,22 @@ const Dashboard = () => {
           {activeInsightTab === 'sinergi' && (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 animate-fade-in">
               <div className="p-4 rounded-xl bg-subsurface border border-border space-y-1 transition-all duration-150 hover:-translate-y-0.5 hover:bg-surface hover:border-primary/35 hover:shadow-xs">
-                <span className="text-[10px] text-muted-dark uppercase font-bold tracking-wider">ARPU Gabungan</span>
+                <span className="text-[11px] text-muted-dark uppercase font-bold tracking-wider">ARPU Gabungan</span>
                 <p className="text-xl font-bold text-foreground font-mono tabular-nums">{formatRupiah(advancedKPIs.combinedARPU)}</p>
                 <p className="text-[11px] text-primary font-medium">+12.5% dari target rata-rata</p>
               </div>
               <div className="p-4 rounded-xl bg-subsurface border border-border space-y-1 transition-all duration-150 hover:-translate-y-0.5 hover:bg-surface hover:border-primary/35 hover:shadow-xs">
-                <span className="text-[10px] text-muted-dark uppercase font-bold tracking-wider">Utilisasi Bay Cuci</span>
+                <span className="text-[11px] text-muted-dark uppercase font-bold tracking-wider">Utilisasi Bay Cuci</span>
                 <p className="text-xl font-bold text-primary font-mono tabular-nums">{advancedKPIs.capacityEfficiency}%</p>
                 <p className="text-[11px] text-muted">Kapasitas target {targetCapacity} unit/hari</p>
               </div>
               <div className="p-4 rounded-xl bg-subsurface border border-border space-y-1 transition-all duration-150 hover:-translate-y-0.5 hover:bg-surface hover:border-primary/35 hover:shadow-xs">
-                <span className="text-[10px] text-muted-dark uppercase font-bold tracking-wider">Rata-rata Unit Cuci</span>
+                <span className="text-[11px] text-muted-dark uppercase font-bold tracking-wider">Rata-rata Unit Cuci</span>
                 <p className="text-xl font-bold text-foreground font-mono tabular-nums">{carwashAnalytics.avgCarsPerDay} mobil</p>
                 <p className="text-[11px] text-warning font-medium">Volume kedatangan pelanggan</p>
               </div>
               <div className="p-4 rounded-xl bg-subsurface border border-border space-y-1 transition-all duration-150 hover:-translate-y-0.5 hover:bg-surface hover:border-primary/35 hover:shadow-xs">
-                <span className="text-[10px] text-muted-dark uppercase font-bold tracking-wider">Porsi Cafe Terjual</span>
+                <span className="text-[11px] text-muted-dark uppercase font-bold tracking-wider">Porsi Cafe Terjual</span>
                 <p className="text-xl font-bold text-warning font-mono tabular-nums">{cafeAnalytics.totalItems} item</p>
                 <p className="text-[11px] text-muted">Total pesanan dapur &amp; barista</p>
               </div>
@@ -2705,17 +2702,17 @@ const Dashboard = () => {
             <div className="space-y-4 animate-fade-in">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
                 <div className="p-3.5 rounded-xl bg-subsurface border border-border transition-all duration-150 hover:-translate-y-0.5 hover:bg-surface hover:border-success/35 hover:shadow-xs">
-                  <span className="text-[10px] font-bold text-success uppercase tracking-wider block">Uang Fisik Kasir (Cash)</span>
+                  <span className="text-[11px] font-bold text-success uppercase tracking-wider block">Uang Fisik Kasir (Cash)</span>
                   <p className="text-lg font-bold text-success font-mono tabular-nums mt-1">{formatRupiah(dailyCashierRecap.totalCash)}</p>
                   <span className="text-[11px] text-muted">{dailyCashierRecap.cashPercentage}% total setoran</span>
                 </div>
                 <div className="p-3.5 rounded-xl bg-subsurface border border-border transition-all duration-150 hover:-translate-y-0.5 hover:bg-surface hover:border-primary/35 hover:shadow-xs">
-                  <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">QRIS &amp; Non-Tunai</span>
+                  <span className="text-[11px] font-bold text-primary uppercase tracking-wider block">QRIS &amp; Non-Tunai</span>
                   <p className="text-lg font-bold text-primary font-mono tabular-nums mt-1">{formatRupiah(dailyCashierRecap.totalNonCash)}</p>
                   <span className="text-[11px] text-muted">{dailyCashierRecap.nonCashPercentage}% digital payment</span>
                 </div>
                 <div className="p-3.5 rounded-xl bg-subsurface border border-border transition-all duration-150 hover:-translate-y-0.5 hover:bg-surface hover:border-primary/35 hover:shadow-xs">
-                  <span className="text-[10px] font-bold text-foreground uppercase tracking-wider block">Total Bruto Kasir</span>
+                  <span className="text-[11px] font-bold text-foreground uppercase tracking-wider block">Total Bruto Kasir</span>
                   <p className="text-lg font-bold text-foreground font-mono tabular-nums mt-1">{formatRupiah(dailyCashierRecap.totalOmzet)}</p>
                   <span className="text-[11px] text-muted">{dailyCashierRecap.totalTxCount} transaksi hari ini</span>
                 </div>
@@ -2732,7 +2729,7 @@ const Dashboard = () => {
                   {posAccountList.length > 0 ? (
                     posAccountList.map((acc) => (
                       <div key={acc.id || acc.pos} className="p-2.5 rounded-lg bg-surface border border-border text-center transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-xs">
-                        <span className="text-[10px] text-muted uppercase block font-bold truncate" title={acc.label || acc.pos}>
+                        <span className="text-[11px] text-muted uppercase block font-bold truncate" title={acc.label || acc.pos}>
                           {acc.label || acc.pos}
                         </span>
                         <span className="font-mono tabular-nums font-bold text-foreground text-xs">
@@ -2743,11 +2740,11 @@ const Dashboard = () => {
                   ) : (
                     <>
                       <div className="p-2.5 rounded-lg bg-surface border border-border text-center transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-xs">
-                        <span className="text-[10px] text-muted uppercase block font-bold">Laci Kasir</span>
+                        <span className="text-[11px] text-muted uppercase block font-bold">Laci Kasir</span>
                         <span className="font-mono tabular-nums font-bold text-foreground text-xs">{formatRupiah(posBalances.cash)}</span>
                       </div>
                       <div className="p-2.5 rounded-lg bg-surface border border-border text-center transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-xs">
-                        <span className="text-[10px] text-muted uppercase block font-bold">Rekening Utama</span>
+                        <span className="text-[11px] text-muted uppercase block font-bold">Rekening Utama</span>
                         <span className="font-mono tabular-nums font-bold text-foreground text-xs">{formatRupiah(posBalances.rekY)}</span>
                       </div>
                     </>

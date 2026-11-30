@@ -9,7 +9,6 @@ import {
   AlertCircle,
   Building2,
   User,
-  Sparkles,
   CheckCircle2,
   LogIn,
   BookOpen,
@@ -249,7 +248,7 @@ const Login = () => {
                 : 'text-muted hover:text-foreground'
             }`}
           >
-            <Sparkles size={14} />
+            <Building2 size={14} />
             <span>Daftar Toko Baru</span>
           </button>
         </div>

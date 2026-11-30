@@ -63,5 +63,29 @@ Zero `#00ffff` neon cyan. Zero Signal Lime `#C8F31D`. Zero purple/indigo gradien
 ## 5. Typography, Touch Ergonomics & 4 UI States
 
 - **Fonts:** `'Plus Jakarta Sans' / 'Inter'` (UI) and `'JetBrains Mono' / 'Liberation Mono'` (`tabular-nums` + right alignment on all Rupiah & ledger figures).
-- **Touch Targets:** Buttons, inputs, search bars, filter pills, topbar pills, sidebar nav items `>= 44px` height; form inputs `fontSize >= 16px` (prevents Android Chrome auto-zoom); POS steppers `44×44px` (`gap >= 8px`); POS Pay CTA `56px` pill.
+- **Touch Targets:** Buttons, inputs, search bars, filter pills, topbar pills, sidebar nav items `>= 44px` height; form inputs `fontSize >= 16px` (prevents Android Chrome auto-zoom); POS steppers `44×44px` (`gap >= 8px`); POS Pay CTA `56px` rounded-lg (`btn-tactile-primary`).
 - **4 Mandatory UI States:** `LOADING`, `SUCCESS`, `EMPTY`, `ERROR`.
+
+---
+
+## 6. v5.1 Tactile Estafet Instrument & Anti-Slop Liveliness Spec
+
+### Design Read & Liveliness Dials
+- **POS Station (`/pos`, `/queue`):** `ENERGY 2 | RHYTHM 2 | MOTION 2` (tactile key press, crisp plate tickets, fast <150ms transitions).
+- **Back-Office ERP (`/dashboard`, `/finance`, `/reports`):** `ENERGY 1 | RHYTHM 2 | MOTION 1` (quiet operational focus, hairline dividers, zero floaty hover-lift).
+- **Landing & Product Overview (`/welcome`):** `ENERGY 2 | RHYTHM 3 | MOTION 2` (varied editorial composition: Hero + Spec Strip + Estafet Workflow Rail + Architectural 2x3 Matrix).
+
+### Palette & Surface Rationale
+- **Light Mode (Warm Architectural Paper):** Canvas `#F5F3EE`, Surface `#FFFFFF`, Subsurface `#ECEAE2`, Border `#DDD9CE`, Deep Obsidian Ink `#111318`, Primary Relay Cobalt `#1E40AF` (WCAG AA+ >7:1 with `#FFFFFF`). Eliminates the generic cool-slate AI template look while preserving bright-room cashier readability.
+- **Dark Mode (Crisp Carbon Obsidian):** Canvas `#0B0C0E`, Surface `#131519`, Subsurface `#1C2027`, Border `#282C35`, Primary `#1D4ED8` with `#FFFFFF`. Follows OS `prefers-color-scheme` by default and remembers per-account overrides.
+
+### Radius Semantics (Rule R-11)
+- **Action Controls & Inputs:** `rounded-lg` (`8px`–`10px`) with `.btn-tactile-primary` physical key press on primary/brand/ink/destructive actions.
+- **Containers, Panels & Modals:** `rounded-xl` / `rounded-2xl`.
+- **`rounded-full`:** Reserved strictly for compact status badges, circular avatars, and switch toggles.
+
+### Signature Identity Motifs
+1. **Relay Baton Connector (`.relay-baton-pill` + `.relay-baton-node`):** Derived from Logo B3 geometry and repeated across active sidebar states, hero lead-ins, dashboard live headers, and the Carwash Estafet Kanban rail.
+2. **Physical License Plate Ticket (`.license-plate-badge`):** High-contrast monospace plate frame for instant scanning in Carwash Queue and POS Carwash items.
+3. **Thermal Ticket Stub (`.ticket-divider`):** Dashed receipt hairline dividing cart lines from payment settlement in POS.
+

@@ -12,6 +12,7 @@ import { DEFAULT_CARWASH_PACKAGES, calculateCarwashPriceAndCommission } from '..
 import { resolveAccountForPaymentMethod } from '../constants/transactionConstants.js'
 import { normalizeEmailIdentity } from './mandiriEmailParser.js'
 import { DEMO_MOCK_SEED_VERSION, applyDevMockSeedData } from './demoMockSeed.js'
+import { ROLES, hasPermission, sanitizeRoleOverrides } from '../constants/roles.js'
 
 const isBrowserDevSandbox = () =>
   Boolean(typeof window !== 'undefined' && import.meta.env?.DEV && import.meta.env?.MODE !== 'test')
@@ -275,6 +276,7 @@ export const INITIAL_SEED_DATA = {
       business_type: 'HYBRID', // 'HYBRID' | 'CARWASH' | 'CAFE'
       plan: 'ENTERPRISE',
       status: 'ACTIVE',
+      role_overrides: {},
       created_at: new Date().toISOString(),
     },
   ],
@@ -548,8 +550,11 @@ export class LocalDatabaseStore {
       }
     })
 
-    // Pastikan seluruh tenant di database memiliki atribut business_type yang valid
+    // Pastikan seluruh tenant di database memiliki atribut business_type yang valid dan role_overrides terinisialisasi
     this.data.tenants.forEach((t) => {
+      if (!t.role_overrides || typeof t.role_overrides !== 'object' || Array.isArray(t.role_overrides)) {
+        t.role_overrides = {}
+      }
       if (!t.business_type) {
         const text = `${t.nama || ''} ${t.slug || ''}`.toLowerCase()
         if (text.includes('cafe') || text.includes('kopi') || text.includes('resto') || text.includes('bistro')) {
@@ -1629,6 +1634,23 @@ export class LocalQueryBuilder {
         return {
           data: null,
           error: new Error("[FORBIDDEN_ROLE_OPERATION] Role Kasir dilarang memodifikasi katalog/stok.")
+        }
+      }
+      if (this.tableName === 'struk' && this.payload?.status_bayar === 'Batal') {
+        const targetRows = table.filter((row) => this.filters.every((f) => f(row)))
+        const paidRows = targetRows.filter((row) =>
+          ['SELESAI', 'PAID', 'LUNAS'].includes(String(row.status_bayar || '').trim().toUpperCase())
+        )
+        if (paidRows.length > 0) {
+          const tenantsList = this.store.getTable('tenants') || []
+          const firstTenantId = paidRows[0]?.tenant_id || actorUpdate.tenant_id || activeTenantId
+          const targetTenant = tenantsList.find((t) => t.id === firstTenantId)
+          if (!hasPermission(ROLES.KASIR, 'CAN_VOID_PAID_TRANSACTION', targetTenant?.role_overrides)) {
+            return {
+              data: null,
+              error: new Error('VOID_FORBIDDEN: Pembatalan (VOID) struk yang sudah lunas memerlukan izin Admin atau Owner.')
+            }
+          }
         }
       }
     }
@@ -3844,6 +3866,65 @@ export const createLocalClient = (options = {}) => {
         target.updated_at = new Date().toISOString()
         localDbStore.saveToStorage()
         return { data: { success: true, tenant_id: p_tenant_id, receipt_config: target.receipt_config }, error: null }
+      }
+
+      if (name === 'fn_update_tenant_role_overrides') {
+        const { p_tenant_id, p_overrides } = params || {}
+        const actor = getActiveActorContext()
+        const session = localDbStore.getAuth()
+        const profiles = localDbStore.getTable('profiles') || []
+        const sessionProfile = session?.user?.id ? profiles.find((p) => p.id === session.user.id) : null
+        const callerRole = actor?.role || sessionProfile?.role || session?.user?.role || null
+        const callerTenantId = actor?.tenant_id || sessionProfile?.tenant_id || null
+        const callerId = actor?.userId || session?.user?.id || null
+
+        if (!callerRole) {
+          return { data: null, error: new Error('UNAUTHORIZED: Sesi pengguna diperlukan.') }
+        }
+        if (callerRole !== ROLES.SUPER_ADMIN && callerRole !== ROLES.OWNER) {
+          return {
+            data: null,
+            error: new Error('FORBIDDEN: Hanya Owner atau Super Admin yang berwenang mengatur hak akses role.')
+          }
+        }
+        if (!p_tenant_id) {
+          return { data: null, error: new Error('INVALID_PAYLOAD: tenant_id wajib diisi.') }
+        }
+
+        const tenants = localDbStore.getTable('tenants') || []
+        const target = tenants.find((t) => t.id === p_tenant_id)
+        if (!target) {
+          return { data: null, error: new Error('TENANT_NOT_FOUND') }
+        }
+
+        if (callerRole !== ROLES.SUPER_ADMIN) {
+          const memberships = localDbStore.getTable('tenant_memberships') || []
+          const isMember =
+            callerTenantId === p_tenant_id ||
+            memberships.some((m) => m.user_id === callerId && m.tenant_id === p_tenant_id) ||
+            (target.owner_email &&
+              sessionProfile?.email &&
+              target.owner_email.toLowerCase() === sessionProfile.email.toLowerCase())
+          if (!isMember) {
+            return {
+              data: null,
+              error: new Error('TENANT_FORBIDDEN: Anda tidak memiliki akses ke outlet ini.')
+            }
+          }
+        }
+
+        const cleanOverrides = sanitizeRoleOverrides(p_overrides)
+        target.role_overrides = cleanOverrides
+        target.updated_at = new Date().toISOString()
+        localDbStore.saveToStorage()
+        return {
+          data: {
+            success: true,
+            tenant_id: p_tenant_id,
+            role_overrides: cleanOverrides
+          },
+          error: null
+        }
       }
 
       const computeLocalCashierShiftMetrics = ({ tenantId, branchId = null, tanggal }) => {

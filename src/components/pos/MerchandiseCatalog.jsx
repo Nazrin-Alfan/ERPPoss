@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react'
-import { ShoppingBag, Search, Plus, Minus, Check, Package, Sparkles } from 'lucide-react'
+import { ShoppingBag, Search, Plus, Minus, Check, Package } from 'lucide-react'
 import { formatRupiah } from '../../utils/helpers'
 
 export const DEFAULT_MERCHANDISE_ITEMS = [
@@ -209,7 +209,7 @@ export default function MerchandiseCatalog({
                   )}
 
                   {/* Kategori Badge */}
-                  <span className={`absolute top-2 left-2 text-[9px] px-2 py-0.5 rounded-full font-extrabold uppercase backdrop-blur-md shadow-sm z-[5] ${visual.toneClass}`}>
+                  <span className={`absolute top-2 left-2 text-[9px] px-2 py-0.5 rounded-full font-extrabold uppercase shadow-sm z-[5] ${visual.toneClass}`}>
                     {visual.badge}
                   </span>
 
@@ -219,7 +219,7 @@ export default function MerchandiseCatalog({
                       {inCart.qty}
                     </span>
                   ) : (
-                    <span className={`absolute top-2 right-2 text-[9px] font-bold px-1.5 py-0.5 rounded-md border backdrop-blur-md z-[5] tabular-nums ${
+                    <span className={`absolute top-2 right-2 text-[9px] font-bold px-1.5 py-0.5 rounded-md border z-[5] tabular-nums ${
                       currentStock <= 5 
                         ? 'bg-destructive-bg text-destructive border-destructive/30' 
                         : 'bg-surface/90 text-foreground border-border'

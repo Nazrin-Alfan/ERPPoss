@@ -64,12 +64,16 @@ export function useTableSort(data = [], defaultKey = '', defaultDirection = 'asc
 export function TableContainer({
   children,
   className = '',
+  'aria-label': ariaLabel = 'Tabel data',
   ...props
 }) {
   return (
     <div
+      tabIndex={0}
+      role="region"
+      aria-label={ariaLabel}
       className={cn(
-        'w-full max-w-full min-w-0 overflow-x-auto no-scrollbar overscroll-x-contain rounded-xl border border-border bg-surface text-foreground',
+        'w-full max-w-full min-w-0 overflow-x-auto custom-scrollbar overscroll-x-contain rounded-xl border border-border bg-surface text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         className
       )}
       {...props}
@@ -110,7 +114,7 @@ export function TableHeader({
   return (
     <thead
       className={cn(
-        'bg-subsurface/90 border-b border-border text-muted text-[10px] sm:text-xs font-bold uppercase tracking-wider backdrop-blur-xs',
+        'bg-subsurface border-b border-border text-muted text-[11px] sm:text-xs font-bold uppercase tracking-wider',
         sticky && 'sticky top-0 z-10',
         className
       )}

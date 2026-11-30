@@ -780,6 +780,20 @@ export const SUBCOMPONENT_FIELD_CONTRACTS = [
     }
   },
   {
+    id: 'sub-admin-role-access-manager',
+    parentPage: 'admin',
+    name: 'RoleAccessManager',
+    file: 'src/components/admin/RoleAccessManager.jsx',
+    requiredTabs: [],
+    requiredRenderedComponents: ['ConfirmDialog'],
+    requiredSections: ['selectedRole', 'confirmResetOpen'],
+    requiredFields: ['selectedRole', 'draftOverrides'],
+    requiredHandlers: ['handleToggleSwitch', 'handleSave', 'handleConfirmReset'],
+    dbColumns: {
+      tenants: ['role_overrides']
+    }
+  },
+  {
     id: 'sub-auth-activate-license',
     parentPage: 'app-shell',
     name: 'ActivateLicenseModal',

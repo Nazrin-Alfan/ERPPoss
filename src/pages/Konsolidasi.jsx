@@ -24,7 +24,6 @@ import {
   ExternalLink,
   ShieldCheck,
   ChevronRight,
-  Sparkles,
   ArrowRight,
   Settings,
   Users,
@@ -407,7 +406,7 @@ export default function Konsolidasi() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-border">
             <div className="flex items-center gap-3">
               <div className="p-2.5 rounded-2xl bg-success-bg text-success border border-success/30">
-                <Sparkles size={20} />
+                <Building2 size={20} />
               </div>
               <div>
                 <h3 className="text-base font-bold text-foreground flex items-center gap-2">
@@ -552,7 +551,7 @@ export default function Konsolidasi() {
             onClick={() => setShowWizard(true)}
             className="px-4 py-2.5 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-sm transition-all cursor-pointer shrink-0 self-start sm:self-auto"
           >
-            <Sparkles size={14} className="shrink-0" />
+            <Building2 size={14} className="shrink-0" />
             <span>+ Tambah Cabang Baru</span>
           </button>
         </div>

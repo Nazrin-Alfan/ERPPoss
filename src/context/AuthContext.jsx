@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback, use
 import { supabase } from '../supabaseClient'
 import { api } from '../services/apiAdapter'
 import { DEFAULT_TENANT_ID, DEFAULT_BRANCH_ID } from '../constants/erpConfig'
-import { ROLES } from '../constants/roles'
+import { ROLES, sanitizeRoleOverrides } from '../constants/roles'
 import { evaluateLicenseStatus } from '../utils/licenseHelpers'
 import { DEFAULT_RECEIPT_CONFIG, getReceiptConfig, saveReceiptConfig } from '../utils/receiptHelpers'
 import { filterOwnerAccessibleTenants } from '../services/consolidationService'
@@ -14,6 +14,7 @@ const AuthContext = createContext({
   profile: null,
   loading: true,
   activeTenant: null,
+  roleOverrides: {},
   userTenants: [],
   tenantLicense: null,
   licenseStatus: null,
@@ -25,6 +26,7 @@ const AuthContext = createContext({
   refreshLicense: async () => {},
   switchTenant: () => {},
   refreshTenants: async () => {},
+  updateTenantRoleOverrides: async () => ({ success: false }),
   login: async () => {},
   loginWithGoogle: async () => {},
   registerTenantOwner: async () => {},
@@ -327,6 +329,64 @@ export const AuthProvider = ({ children }) => {
     } catch (err) {
       console.error('Gagal memperbarui tipe bisnis tenant:', err)
       return false
+    }
+  }, [activeTenant, profile, user])
+
+  const updateTenantRoleOverrides = useCallback(async (nextOverrides) => {
+    if (!activeTenant?.id) {
+      return { success: false, error: 'Tidak ada outlet/tenant aktif.' }
+    }
+
+    const userRole = profile?.role || user?.role || ROLES.KASIR
+    if (userRole !== ROLES.OWNER && userRole !== ROLES.SUPER_ADMIN) {
+      return { success: false, error: 'Hanya Owner atau Super Admin yang berwenang mengatur hak akses role.' }
+    }
+
+    const cleanOverrides = sanitizeRoleOverrides(nextOverrides)
+    let savedOverrides = cleanOverrides
+
+    try {
+      if (typeof supabase.rpc === 'function') {
+        const { data: rpcData, error: rpcErr } = await supabase.rpc('fn_update_tenant_role_overrides', {
+          p_tenant_id: activeTenant.id,
+          p_overrides: cleanOverrides
+        })
+        if (rpcErr) {
+          const errMsg = String(rpcErr.message || '')
+          const isMissingRpc = /function .* does not exist|42883|PGRST202/i.test(errMsg)
+          if (!isMissingRpc) {
+            throw rpcErr
+          }
+          const { error: updateErr } = await supabase
+            .from('tenants')
+            .update({ role_overrides: cleanOverrides })
+            .eq('id', activeTenant.id)
+          if (updateErr) throw updateErr
+        } else if (rpcData?.role_overrides) {
+          savedOverrides = sanitizeRoleOverrides(rpcData.role_overrides)
+        }
+      } else {
+        const { error: updateErr } = await supabase
+          .from('tenants')
+          .update({ role_overrides: cleanOverrides })
+          .eq('id', activeTenant.id)
+        if (updateErr) throw updateErr
+      }
+
+      const updatedTenant = { ...activeTenant, role_overrides: savedOverrides }
+      setActiveTenant(updatedTenant)
+      setUserTenants((prev) => prev.map((t) => (t.id === updatedTenant.id ? updatedTenant : t)))
+
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('relaypos:tenant_changed', {
+          detail: { tenantId: updatedTenant.id, tenant: updatedTenant }
+        }))
+      }
+
+      return { success: true, role_overrides: savedOverrides }
+    } catch (err) {
+      console.error('Gagal menyimpan pengaturan hak akses role:', err)
+      return { success: false, error: err?.message || 'Gagal menyimpan pengaturan hak akses role.' }
     }
   }, [activeTenant, profile, user])
 
@@ -816,8 +876,9 @@ export const AuthProvider = ({ children }) => {
       user, 
       profile, 
       loading, 
-      activeTenant, 
-      userTenants, 
+      activeTenant,
+      roleOverrides: activeTenant?.role_overrides || {},
+      userTenants,
       tenantLicense,
       licenseStatus,
       isLicenseLoading,
@@ -826,9 +887,10 @@ export const AuthProvider = ({ children }) => {
       loadTenantLicense,
       activateLicenseKey,
       refreshLicense: () => loadTenantLicense(activeTenant?.id, profile),
-      switchTenant, 
-      refreshTenants, 
+      switchTenant,
+      refreshTenants,
       updateTenantBusinessType,
+      updateTenantRoleOverrides,
       login, 
       loginWithGoogle,
       registerTenantOwner, 

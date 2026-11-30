@@ -15,7 +15,7 @@ export function DialogContent({
 }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm animate-fade-in data-[state=closed]:opacity-0" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-[var(--overlay-backdrop)] animate-fade-in data-[state=closed]:opacity-0" />
       <DialogPrimitive.Content
         className={cn(
           'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-1.5rem)] max-w-lg max-h-[90dvh] flex flex-col overflow-hidden bg-surface border border-border rounded-2xl text-foreground shadow-2xl focus:outline-none animate-pop-in',
@@ -27,7 +27,7 @@ export function DialogContent({
         {showClose && (
           <DialogPrimitive.Close
             aria-label="Tutup dialog"
-            className="absolute right-4 top-4 w-9 h-9 rounded-full bg-subsurface hover:bg-surface-hover border border-border flex items-center justify-center text-muted hover:text-foreground transition-colors cursor-pointer"
+            className="absolute right-3 top-3 w-11 h-11 rounded-full bg-subsurface hover:bg-surface-hover border border-border flex items-center justify-center text-muted hover:text-foreground transition-colors cursor-pointer"
           >
             <X size={16} strokeWidth={2} />
           </DialogPrimitive.Close>

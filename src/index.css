@@ -2,60 +2,59 @@
 @import "./styles/print-contracts.css";
 
 /* =========================================================================
-   LAYER 1: PRIMITIVE DESIGN TOKENS (RelayPOS v5.0 Fintech Cobalt + Carbon D1)
+   LAYER 1: PRIMITIVE DESIGN TOKENS (RelayPOS v5.1 Tactile Estafet Instrument)
    ========================================================================= */
 :root {
-  --rp-blue-50: #EFF6FF;
+  --rp-blue-50: #E8EEFC;
   --rp-blue-300: #93C5FD;
   --rp-blue-400: #60A5FA;
   --rp-blue-500: #3B82F6;
-  --rp-blue-600: #2563EB;
-  --rp-blue-700: #1D4ED8;
+  --rp-blue-600: #1E40AF;
+  --rp-blue-700: #1E3A8A;
   --rp-blue-950: #172554;
 
-  --rp-alabaster: #F4F6FA;
+  --rp-alabaster: #F5F3EE;
   --rp-white: #FFFFFF;
-  --rp-slate-50: #F8FAFC;
-  --rp-slate-100: #F1F5F9;
-  --rp-slate-200: #E2E8F0;
-  --rp-slate-300: #CBD5E1;
-  --rp-slate-500: #64748B;
-  --rp-slate-600: #475569;
-  --rp-slate-900: #0F172A;
+  --rp-slate-50: #FAF9F5;
+  --rp-slate-100: #ECEAE2;
+  --rp-slate-200: #DDD9CE;
+  --rp-slate-300: #C8C3B5;
+  --rp-slate-500: #555966;
+  --rp-slate-600: #4A4D57;
+  --rp-slate-900: #111318;
 
-  --rp-carbon-950: #09090B;
-  --rp-carbon-900: #121215;
-  --rp-carbon-850: #1C1C21;
-  --rp-carbon-selected: #121722;
-  --rp-zinc-800: #27272A;
-  --rp-zinc-700: #3F3F46;
+  --rp-carbon-950: #0B0C0E;
+  --rp-carbon-900: #131519;
+  --rp-carbon-850: #1C2027;
+  --rp-carbon-selected: #141D30;
+  --rp-zinc-800: #282C35;
+  --rp-zinc-700: #3B4250;
   --rp-zinc-400: #A1A1AA;
   --rp-zinc-300: #D4D4D8;
   --rp-zinc-50: #FAFAFA;
 
-  --rp-green-50: #DCFCE7;
+  --rp-green-50: #E3F5E9;
   --rp-green-400: #4ADE80;
   --rp-green-600: #16A34A;
-  --rp-green-700: #15803D;
+  --rp-green-700: #166534;
   --rp-green-950: #052E16;
 
   --rp-amber-50: #FEF3C7;
   --rp-amber-400: #FBBF24;
-  --rp-amber-700: #B45309;
+  --rp-amber-700: #9A3412;
   --rp-amber-950: #451A03;
 
-  --rp-red-50: #FEE2E2;
+  --rp-red-50: #FDE8E8;
   --rp-red-400: #F87171;
   --rp-red-700: #B91C1C;
   --rp-red-950: #450A0A;
 
-  --radius: 0.75rem;
+  --radius: 0.625rem;
 }
 
 /* =========================================================================
-   LAYER 2: SEMANTIC TOKENS — PURE CARBON OBSIDIAN DARK MODE (OPSI D1)
-   Default active surface for POS (/pos), Founder Console, and Strangler-Fig
-   unmigrated routes during Phase 3 -> Phase 4 rollout.
+   LAYER 2: SEMANTIC TOKENS — CRISP CARBON INSTRUMENT DARK MODE (D1)
+   Activated automatically via OS prefers-color-scheme or per-account toggle.
    ========================================================================= */
 :root,
 [data-theme="dark"],
@@ -65,20 +64,20 @@
 
   --canvas: var(--rp-carbon-950);
   --surface: var(--rp-carbon-900);
-  --surface-hover: #17171B;
+  --surface-hover: #191C22;
   --subsurface: var(--rp-carbon-850);
   --selected-surface: var(--rp-carbon-selected);
 
   --foreground: var(--rp-zinc-50);
   --muted-foreground: var(--rp-zinc-400);
-  --subtle-foreground: #71717A;
+  --subtle-foreground: #94949D;
 
   --border: var(--rp-zinc-800);
   --border-hover: var(--rp-zinc-700);
   --border-active: var(--rp-blue-500);
 
-  --primary: var(--rp-blue-600);
-  --primary-hover: var(--rp-blue-700);
+  --primary: #1D4ED8;
+  --primary-hover: var(--rp-blue-600);
   --primary-foreground: var(--rp-white);
   --primary-soft: var(--rp-blue-950);
   --primary-soft-foreground: var(--rp-blue-300);
@@ -95,8 +94,8 @@
   --danger-solid: var(--rp-red-700);
   --danger-bg: var(--rp-red-950);
 
-  --overlay-backdrop: rgba(9, 9, 11, 0.82);
-  --surface-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.55);
+  --overlay-backdrop: rgba(11, 12, 14, 0.82);
+  --surface-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.45);
 
   /* Compatibility shadcn/radix variables */
   --background: var(--canvas);
@@ -125,7 +124,7 @@
 }
 
 /* =========================================================================
-   LAYER 2B: SEMANTIC TOKENS — FINTECH COBALT BLUE LIGHT MODE (DEFAULT BACK-OFFICE)
+   LAYER 2B: SEMANTIC TOKENS — WARM ARCHITECTURAL PAPER LIGHT MODE
    ========================================================================= */
 [data-theme="light"],
 .light {
@@ -140,7 +139,7 @@
 
   --foreground: var(--rp-slate-900);
   --muted-foreground: var(--rp-slate-600);
-  --subtle-foreground: var(--rp-slate-500);
+  --subtle-foreground: #555966;
 
   --border: var(--rp-slate-200);
   --border-hover: var(--rp-slate-300);
@@ -164,8 +163,8 @@
   --danger-solid: var(--rp-red-700);
   --danger-bg: var(--rp-red-50);
 
-  --overlay-backdrop: rgba(15, 23, 42, 0.45);
-  --surface-shadow: 0 2px 10px -2px rgba(15, 23, 42, 0.06);
+  --overlay-backdrop: rgba(17, 19, 24, 0.48);
+  --surface-shadow: 0 1px 2px 0 rgba(17, 19, 24, 0.05);
 
   /* Compatibility shadcn/radix variables */
   --background: var(--canvas);
@@ -281,7 +280,7 @@
 html,
 body {
   margin: 0;
-  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Instrument Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   background-color: var(--canvas);
   color: var(--foreground);
   height: 100%;
@@ -417,9 +416,56 @@ input[type="datetime-local"]:focus {
 .popover-container {
   background: var(--surface) !important;
   border: 1px solid var(--border) !important;
-  border-radius: 0.875rem !important;
-  box-shadow: 0 20px 30px -10px rgba(0, 0, 0, 0.35) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 12px 24px -8px rgba(17, 19, 24, 0.22) !important;
   color: var(--foreground) !important;
+}
+
+/* Tactile Estafet Instrument Primitives */
+.btn-tactile-primary {
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.2);
+}
+
+.btn-tactile-primary:active {
+  transform: translateY(1px);
+  box-shadow: none;
+}
+
+.license-plate-badge {
+  display: inline-flex;
+  align-items: center;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background-color: var(--surface);
+  color: var(--foreground);
+  border: 1.5px solid var(--border-hover);
+  border-radius: 0.45rem;
+  padding: 0.2rem 0.55rem;
+  line-height: 1.15;
+}
+
+.ticket-divider {
+  border-top: 1px dashed var(--border-hover);
+}
+
+.relay-baton-pill {
+  display: inline-block;
+  width: 18px;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: var(--primary);
+  flex-shrink: 0;
+}
+
+.relay-baton-node {
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  border-radius: 9999px;
+  background-color: var(--primary);
+  flex-shrink: 0;
 }
 
 .glass-panel {
@@ -480,19 +526,17 @@ input[type="datetime-local"]:focus {
    60FPS GPU MICRO-ANIMATIONS & TACTILE ERGONOMICS
    ========================================================================= */
 .animate-slide-up {
-  animation: slide-up 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  opacity: 0;
+  animation: slide-up 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
 .animate-fade-in {
-  animation: fade-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fade-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: opacity, transform;
 }
 
 .animate-pop-in {
-  animation: pop-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  opacity: 0;
+  animation: pop-in 0.14s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   will-change: transform, opacity;
 }
 
@@ -526,24 +570,24 @@ input[type="datetime-local"]:focus {
   transform: scale(0.98);
 }
 
-.delay-100 { animation-delay: 60ms; }
-.delay-200 { animation-delay: 120ms; }
-.delay-300 { animation-delay: 180ms; }
-.delay-400 { animation-delay: 240ms; }
-.delay-500 { animation-delay: 300ms; }
+.delay-100 { animation-delay: 20ms; }
+.delay-200 { animation-delay: 40ms; }
+.delay-300 { animation-delay: 60ms; }
+.delay-400 { animation-delay: 75ms; }
+.delay-500 { animation-delay: 90ms; }
 
 @keyframes slide-up {
-  0% { transform: translateY(16px); opacity: 0; }
+  0% { transform: translateY(8px); opacity: 0.92; }
   100% { transform: translateY(0); opacity: 1; }
 }
 
 @keyframes fade-in {
-  0% { opacity: 0; transform: translateY(4px); }
+  0% { opacity: 0.9; transform: translateY(3px); }
   100% { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes pop-in {
-  0% { transform: scale(0.96); opacity: 0; }
+  0% { transform: scale(0.97); opacity: 0.94; }
   100% { transform: scale(1); opacity: 1; }
 }
 
@@ -588,6 +632,12 @@ input[type="datetime-local"]:focus {
   }
   [data-sidebar-state="collapsed"] {
     --app-sidebar-offset: 72px;
+  }
+}
+
+@media (max-width: 767px) {
+  main {
+    scroll-padding-bottom: calc(4.5rem + env(safe-area-inset-bottom, 0px));
   }
 }
 

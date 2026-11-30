@@ -4,7 +4,6 @@ import {
   Car,
   Gift,
   AlertTriangle,
-  Sparkles,
   CheckCircle2,
   Clock,
   Phone,
@@ -111,7 +110,7 @@ const getSegmentBadgeClass = (code) => {
     return (
       <div className="p-3 rounded-xl bg-surface border border-border flex items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2 text-foreground">
-          <Sparkles size={15} className="text-warning shrink-0" />
+          <Gift size={15} className="text-warning shrink-0" />
           <span>
             <strong className="text-foreground font-mono mr-1">{plateNumber.toUpperCase()}</strong>
             {' '}belum tercatat di CRM (Pelanggan Baru). Data yang kasir masukkan akan otomatis didaftarkan.
@@ -137,7 +136,7 @@ const getSegmentBadgeClass = (code) => {
     if (segment.code === 'VIP') return <Crown size={14} className="text-primary" />
     if (segment.code === 'LOYAL') return <Car size={14} className="text-primary" />
     if (segment.code === 'AT_RISK') return <AlertTriangle size={14} className="text-destructive" />
-    return <Sparkles size={14} className="text-warning" />
+    return <Crown size={14} className="text-warning" />
   }
 
   const handleApplyClick = () => {
