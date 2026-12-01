@@ -186,11 +186,11 @@ describe('Phase 1.5: AST Page, Section, Field & Subcomponent Regression Contract
       expect(PAGE_FIELD_CONTRACTS).toHaveLength(19)
     })
 
-    it('covers all 23 domain interactive modals, managers, and views inside SUBCOMPONENT_FIELD_CONTRACTS', () => {
+    it('covers all 24 domain interactive modals, managers, and views inside SUBCOMPONENT_FIELD_CONTRACTS', () => {
       const discovered = discoverDomainInteractiveComponents()
       const contracted = SUBCOMPONENT_FIELD_CONTRACTS.map((c) => c.file).sort()
       expect(contracted).toEqual(discovered)
-      expect(SUBCOMPONENT_FIELD_CONTRACTS).toHaveLength(23)
+      expect(SUBCOMPONENT_FIELD_CONTRACTS).toHaveLength(24)
     })
   })
 

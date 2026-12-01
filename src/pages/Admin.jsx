@@ -50,7 +50,8 @@ import {
   Layers,
   ArrowRight,
   Info,
-  Mail
+  Mail,
+  Key
 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { formatRupiah, calculateTutupKasirRecap } from '../utils/helpers'
@@ -63,6 +64,7 @@ import LicenseManager from '../components/admin/LicenseManager'
 import MenuHppCalculator from '../components/admin/MenuHppCalculator'
 import BankEmailBindingModal from '../components/admin/BankEmailBindingModal'
 import RoleAccessManager from '../components/admin/RoleAccessManager'
+import TenantApiKeyManager from '../components/admin/TenantApiKeyManager'
 import ImageUploadPaste from '../components/common/ImageUploadPaste'
 import CustomCategoryPicker from '../components/common/CustomCategoryPicker'
 import CustomSelect from '../components/common/CustomSelect'
@@ -79,27 +81,36 @@ const Admin = () => {
   const roleOverrides = activeTenant?.role_overrides || null
   const canManageStoreSettings = hasPermission(currentRole, 'CAN_MANAGE_STORE_SETTINGS', roleOverrides)
   const canManageCatalog = hasPermission(currentRole, 'CAN_MANAGE_CATALOG', roleOverrides)
+  const canManageApiKeys = hasPermission(currentRole, 'CAN_MANAGE_API_KEYS', roleOverrides)
   const features = getTenantFeatures(activeTenant?.business_type)
-  const defaultTab = tabParam || (features.isCarwashOnly ? 'carwash-packages' : 'menu')
+  const fallbackDefaultTab =
+    !canManageStoreSettings && !canManageCatalog && canManageApiKeys
+      ? 'api-keys'
+      : (features.isCarwashOnly ? 'carwash-packages' : 'menu')
+  const defaultTab = tabParam || fallbackDefaultTab
   const [activeTab, setActiveTab] = useState(defaultTab)
 
   const OWNER_ONLY_TABS = ['cashier-pay', 'calibration', 'manual-eod', 'receipt-settings', 'role-access', 'license']
 
   useEffect(() => {
     if (tabParam) {
-      if (OWNER_ONLY_TABS.includes(tabParam) && !canManageStoreSettings) {
+      if (tabParam === 'api-keys' && !canManageApiKeys) {
+        setActiveTab(features.isCarwashOnly ? 'carwash-packages' : 'menu')
+      } else if (OWNER_ONLY_TABS.includes(tabParam) && !canManageStoreSettings) {
         setActiveTab(features.isCarwashOnly ? 'carwash-packages' : 'menu')
       } else {
         setActiveTab(tabParam)
       }
     }
-  }, [tabParam, canManageStoreSettings, features.isCarwashOnly])
+  }, [tabParam, canManageStoreSettings, canManageApiKeys, features.isCarwashOnly])
 
   useEffect(() => {
-    if (!canManageStoreSettings && OWNER_ONLY_TABS.includes(activeTab)) {
+    if (activeTab === 'api-keys' && !canManageApiKeys) {
+      setActiveTab(features.isCarwashOnly ? 'carwash-packages' : 'menu')
+    } else if (!canManageStoreSettings && OWNER_ONLY_TABS.includes(activeTab)) {
       setActiveTab(features.isCarwashOnly ? 'carwash-packages' : 'menu')
     }
-  }, [canManageStoreSettings, activeTab, features.isCarwashOnly])
+  }, [canManageStoreSettings, canManageApiKeys, activeTab, features.isCarwashOnly])
 
   useEffect(() => {
     if (!tabParam && features.isCarwashOnly && activeTab === 'menu') {
@@ -1957,6 +1968,17 @@ const Admin = () => {
             </button>
           </>
         )}
+        {canManageApiKeys && (
+          <button
+            onClick={() => setActiveTab('api-keys')}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+              activeTab === 'api-keys' ? 'bg-primary text-primary-foreground font-bold shadow-sm' : 'text-muted hover:text-foreground hover:bg-surface-hover'
+            }`}
+          >
+            <Key size={14} />
+            API &amp; Integrasi
+          </button>
+        )}
       </div>
 
       {/* CONTENT TAB 1: Menu & Resep */}
@@ -3114,6 +3136,11 @@ const Admin = () => {
           storeName={getReceiptConfig()?.storeName || 'Outlet Carwash & Cafe'}
           onActivateKey={handleActivateLicenseKey}
         />
+      )}
+
+      {/* CONTENT TAB 11: API Key & Integrasi Eksternal (Owner & Admin Pusat Only) */}
+      {activeTab === 'api-keys' && canManageApiKeys && (
+        <TenantApiKeyManager />
       )}
 
       {/* MODAL MASTER KATEGORI CASHFLOW (KUNCI KATEGORI KE JENIS) */}

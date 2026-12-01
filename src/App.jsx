@@ -414,7 +414,7 @@ export const AppContent = () => {
               <Route 
                 path="/admin" 
                 element={
-                  <ProtectedRoute requiredPermission={['CAN_MANAGE_STORE_SETTINGS', 'CAN_MANAGE_CATALOG']}>
+                  <ProtectedRoute requiredPermission={['CAN_MANAGE_STORE_SETTINGS', 'CAN_MANAGE_CATALOG', 'CAN_MANAGE_API_KEYS']}>
                     <Admin />
                   </ProtectedRoute>
                 } 

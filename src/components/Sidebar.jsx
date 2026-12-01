@@ -273,10 +273,10 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
       title: 'SISTEM',
       items: [
         {
-          name: canManageStoreSettings ? 'Pengaturan Toko' : 'Katalog & Promo',
+          name: canManageStoreSettings ? 'Pengaturan Toko' : 'Katalog & API',
           path: '/admin',
           icon: Settings,
-          requiredPermission: ['CAN_MANAGE_STORE_SETTINGS', 'CAN_MANAGE_CATALOG']
+          requiredPermission: ['CAN_MANAGE_STORE_SETTINGS', 'CAN_MANAGE_CATALOG', 'CAN_MANAGE_API_KEYS']
         },
         ...(ENABLE_FOUNDER_CONSOLE ? [
           {

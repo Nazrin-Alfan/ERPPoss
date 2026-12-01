@@ -297,6 +297,7 @@ export const INITIAL_SEED_DATA = {
     }
   ],
   beta_feedback: [],
+  tenant_api_keys: [],
   branches: [
     {
       id: DEFAULT_BRANCH_ID,
@@ -521,6 +522,7 @@ export class LocalDatabaseStore {
     if (!this.data.bank_account_bindings) this.data.bank_account_bindings = []
     if (!this.data.bank_email_messages) this.data.bank_email_messages = []
     if (!this.data.bank_transaction_drafts) this.data.bank_transaction_drafts = []
+    if (!this.data.tenant_api_keys) this.data.tenant_api_keys = []
     if (!this.data.master_categories || this.data.master_categories.length === 0) {
       this.data.master_categories = JSON.parse(JSON.stringify(INITIAL_SEED_DATA.master_categories || []))
     }
@@ -5058,6 +5060,184 @@ export const createLocalClient = (options = {}) => {
             posted_amount: amount,
             posted_cashflow_id: cfId,
             posted_journal_id: journalId,
+          },
+          error: null,
+        }
+      }
+
+      if (name === 'fn_create_tenant_api_key') {
+        const {
+          p_tenant_id,
+          p_name,
+          p_scopes = ['read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers'],
+          p_branch_id = null,
+          p_expires_in_days = null,
+        } = params || {}
+
+        const session = localDbStore.getAuth()
+        const uid = session?.user?.id
+        if (!uid) {
+          return { data: null, error: new Error('UNAUTHORIZED: Sesi pengguna diperlukan.') }
+        }
+
+        const caller = (localDbStore.getTable('profiles') || []).find((p) => p.id === uid)
+        if (!caller || caller.is_active === false) {
+          return { data: null, error: new Error('USER_INACTIVE: Akun pengguna tidak aktif.') }
+        }
+
+        const callerRole = String(caller.role || '').trim().toLowerCase()
+        if (!['super admin', 'owner', 'admin pusat'].includes(callerRole)) {
+          return { data: null, error: new Error('FORBIDDEN: Hanya Owner atau Admin Pusat yang dapat membuat API Key tenant.') }
+        }
+
+        if (!p_tenant_id) {
+          return { data: null, error: new Error('INVALID_PAYLOAD: tenant_id wajib disertakan.') }
+        }
+
+        const memberships = localDbStore.getTable('tenant_memberships') || []
+        const hasAccess =
+          callerRole === 'super admin' ||
+          caller.tenant_id === p_tenant_id ||
+          memberships.some(
+            (m) => m.user_id === uid && m.tenant_id === p_tenant_id && ['owner', 'admin pusat'].includes(String(m.role || '').trim().toLowerCase())
+          )
+        if (!hasAccess) {
+          return { data: null, error: new Error('TENANT_FORBIDDEN: Akses pembuatan API Key lintas tenant ditolak.') }
+        }
+
+        const cleanName = String(p_name || '').trim().slice(0, 100)
+        if (!cleanName) {
+          return { data: null, error: new Error('INVALID_PAYLOAD: Nama API Key wajib diisi.') }
+        }
+
+        if (p_branch_id) {
+          const branchOk = (localDbStore.getTable('branches') || []).some(
+            (b) => b.id === p_branch_id && b.tenant_id === p_tenant_id && b.is_active !== false
+          )
+          if (!branchOk) {
+            return { data: null, error: new Error('BRANCH_FORBIDDEN: Cabang tidak ditemukan atau tidak aktif pada tenant ini.') }
+          }
+        }
+
+        const allowedScopes = ['read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers']
+        const cleanScopes = Array.from(
+          new Set((Array.isArray(p_scopes) ? p_scopes : allowedScopes).filter((s) => allowedScopes.includes(s)))
+        )
+        if (cleanScopes.length === 0) {
+          return { data: null, error: new Error('INVALID_PAYLOAD: Minimal 1 scope akses API yang valid harus dipilih.') }
+        }
+
+        let expiresAt = null
+        if (p_expires_in_days !== null && p_expires_in_days !== undefined && p_expires_in_days !== '') {
+          const days = Number(p_expires_in_days)
+          if (!Number.isInteger(days) || days < 1 || days > 3650) {
+            return { data: null, error: new Error('INVALID_PAYLOAD: Masa berlaku API Key harus antara 1 sampai 3650 hari.') }
+          }
+          expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString()
+        }
+
+        const randomHex = (generateLocalUuid() + generateLocalUuid()).replace(/-/g, '').slice(0, 40)
+        const rawKey = `rpos_live_${randomHex}`
+        const prefix = rawKey.slice(0, 18)
+        const digestBuf = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawKey))
+        const keyHash = Array.from(new Uint8Array(digestBuf))
+          .map((b) => b.toString(16).padStart(2, '0'))
+          .join('')
+
+        const createdAt = new Date().toISOString()
+        const row = {
+          id: generateLocalUuid(),
+          tenant_id: p_tenant_id,
+          branch_id: p_branch_id || null,
+          name: cleanName,
+          key_prefix: prefix,
+          key_hash: keyHash,
+          scopes: cleanScopes,
+          is_active: true,
+          expires_at: expiresAt,
+          last_used_at: null,
+          created_by: uid,
+          created_at: createdAt,
+          revoked_at: null,
+          revoked_by: null,
+        }
+
+        if (!localDbStore.data.tenant_api_keys) localDbStore.data.tenant_api_keys = []
+        localDbStore.data.tenant_api_keys.push(row)
+        localDbStore.saveToStorage()
+
+        return {
+          data: {
+            success: true,
+            api_key: rawKey,
+            record: {
+              id: row.id,
+              tenant_id: row.tenant_id,
+              branch_id: row.branch_id,
+              name: row.name,
+              key_prefix: row.key_prefix,
+              scopes: row.scopes,
+              is_active: row.is_active,
+              expires_at: row.expires_at,
+              last_used_at: row.last_used_at,
+              created_at: row.created_at,
+            },
+          },
+          error: null,
+        }
+      }
+
+      if (name === 'fn_revoke_tenant_api_key') {
+        const { p_tenant_id, p_key_id } = params || {}
+        const session = localDbStore.getAuth()
+        const uid = session?.user?.id
+        if (!uid) {
+          return { data: null, error: new Error('UNAUTHORIZED: Sesi pengguna diperlukan.') }
+        }
+
+        const caller = (localDbStore.getTable('profiles') || []).find((p) => p.id === uid)
+        if (!caller || caller.is_active === false) {
+          return { data: null, error: new Error('USER_INACTIVE: Akun pengguna tidak aktif.') }
+        }
+
+        const callerRole = String(caller.role || '').trim().toLowerCase()
+        if (!['super admin', 'owner', 'admin pusat'].includes(callerRole)) {
+          return { data: null, error: new Error('FORBIDDEN: Hanya Owner atau Admin Pusat yang dapat mencabut API Key tenant.') }
+        }
+
+        if (!p_tenant_id || !p_key_id) {
+          return { data: null, error: new Error('INVALID_PAYLOAD: tenant_id dan key_id wajib disertakan.') }
+        }
+
+        const memberships = localDbStore.getTable('tenant_memberships') || []
+        const hasAccess =
+          callerRole === 'super admin' ||
+          caller.tenant_id === p_tenant_id ||
+          memberships.some(
+            (m) => m.user_id === uid && m.tenant_id === p_tenant_id && ['owner', 'admin pusat'].includes(String(m.role || '').trim().toLowerCase())
+          )
+        if (!hasAccess) {
+          return { data: null, error: new Error('TENANT_FORBIDDEN: Akses pencabutan API Key lintas tenant ditolak.') }
+        }
+
+        const rows = localDbStore.getTable('tenant_api_keys') || []
+        const target = rows.find((r) => r.id === p_key_id && r.tenant_id === p_tenant_id)
+        if (!target) {
+          return { data: null, error: new Error('NOT_FOUND: API Key tidak ditemukan pada tenant ini.') }
+        }
+
+        const revokedAt = new Date().toISOString()
+        target.is_active = false
+        target.revoked_at = revokedAt
+        target.revoked_by = uid
+        localDbStore.saveToStorage()
+
+        return {
+          data: {
+            success: true,
+            id: p_key_id,
+            is_active: false,
+            revoked_at: revokedAt,
           },
           error: null,
         }

@@ -512,6 +512,7 @@ export const PAGE_FIELD_CONTRACTS = [
       'categories',
       'receipt-settings',
       'license',
+      'api-keys',
       'calibration',
       'manual-eod'
     ],
@@ -520,6 +521,7 @@ export const PAGE_FIELD_CONTRACTS = [
       'CarwashPackageManager',
       'MerchandiseManager',
       'LicenseManager',
+      'TenantApiKeyManager',
       'MenuHppCalculator',
       'BankEmailBindingModal'
     ],
@@ -791,6 +793,20 @@ export const SUBCOMPONENT_FIELD_CONTRACTS = [
     requiredHandlers: ['handleToggleSwitch', 'handleSave', 'handleConfirmReset'],
     dbColumns: {
       tenants: ['role_overrides']
+    }
+  },
+  {
+    id: 'sub-admin-tenant-api-key-manager',
+    parentPage: 'admin',
+    name: 'TenantApiKeyManager',
+    file: 'src/components/admin/TenantApiKeyManager.jsx',
+    requiredTabs: [],
+    requiredRenderedComponents: ['ConfirmDialog'],
+    requiredSections: ['revealedKey', 'revokeTarget'],
+    requiredFields: ['keyName', 'selectedScopes', 'selectedBranchId', 'expiresInDays'],
+    requiredHandlers: ['handleCreateKey', 'handleToggleScope', 'handleConfirmRevoke', 'handleCopyText'],
+    dbColumns: {
+      tenant_api_keys: ['name', 'key_prefix', 'scopes', 'is_active', 'expires_at', 'last_used_at']
     }
   },
   {
