@@ -1723,18 +1723,18 @@ const Dashboard = () => {
           {activeSection === 'ALL' && (
             <>
               {/* Metric 1: Total Pendapatan (Omzet) */}
-              <div key="ALL-kpi-1" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-muted">Total Pendapatan (Omzet)</p>
-                    <h3 className="text-2xl font-bold text-foreground mt-1 font-mono tabular-nums tracking-tight">
-                      {formatRupiah(overviewStats.totalRevenue)}
-                    </h3>
+              <div key="ALL-kpi-1" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Total Pendapatan (Omzet)</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground border border-primary/25 font-mono tabular-nums whitespace-nowrap shrink-0">
+                      <Receipt size={12} strokeWidth={2} />
+                      {filteredStrukByTime.length > 0 ? `${filteredStrukByTime.length} Struk` : (overviewStats.totalRevenue > 0 ? 'Aktif' : '0 Transaksi')}
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground border border-primary/25 font-mono tabular-nums shrink-0">
-                    <Receipt size={12} strokeWidth={2} />
-                    {filteredStrukByTime.length > 0 ? `${filteredStrukByTime.length} Struk` : (overviewStats.totalRevenue > 0 ? 'Aktif' : '0 Transaksi')}
-                  </span>
+                  <h3 className="text-2xl font-bold text-foreground mt-2 font-mono tabular-nums tracking-tight truncate">
+                    {formatRupiah(overviewStats.totalRevenue)}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1">
@@ -1751,26 +1751,20 @@ const Dashboard = () => {
               <div
                 key="ALL-kpi-2"
                 onClick={() => { setSelectedExpenseDivision('ALL'); setShowExpenseModal(true) }}
-                className="bg-surface border border-border hover:border-destructive/45 rounded-xl p-5 flex flex-col justify-between transition-colors group cursor-pointer active:scale-[0.99] animate-slide-up delay-100"
+                className="bg-surface border border-border hover:border-destructive/45 rounded-xl p-5 flex flex-col justify-between transition-colors group cursor-pointer active:scale-[0.99] animate-slide-up delay-100 min-w-0 overflow-hidden"
                 title="Klik untuk melihat rincian seluruh pengeluaran toko"
               >
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-xs font-medium text-muted">Total Pengeluaran &amp; Biaya</p>
-                      <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-destructive-bg text-destructive font-semibold flex items-center gap-0.5">
-                        <Eye size={10} />
-                        Detail
-                      </span>
-                    </div>
-                    <h3 className="text-2xl font-bold text-destructive mt-1 font-mono tabular-nums tracking-tight">
-                      {formatRupiah(segmentedExpenses.totalExpenses)}
-                    </h3>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Total Pengeluaran &amp; Biaya</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-destructive-bg text-destructive border border-destructive/30 font-mono tabular-nums whitespace-nowrap shrink-0">
+                      <TrendingDown size={12} strokeWidth={2} />
+                      {cfoHealth.expenseRatio === '0.0' && segmentedExpenses.totalExpenses > 0 ? 'Beban Riil' : `${cfoHealth.expenseRatio}% Beban`}
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-destructive-bg text-destructive border border-destructive/30 font-mono tabular-nums shrink-0">
-                    <TrendingDown size={12} strokeWidth={2} />
-                    {cfoHealth.expenseRatio === '0.0' && segmentedExpenses.totalExpenses > 0 ? 'Beban Riil' : `${cfoHealth.expenseRatio}% Beban`}
-                  </span>
+                  <h3 className="text-2xl font-bold text-destructive mt-2 font-mono tabular-nums tracking-tight truncate">
+                    {formatRupiah(segmentedExpenses.totalExpenses)}
+                  </h3>
                 </div>
                 <div className="mt-3 pt-2.5 border-t border-border text-xs space-y-1">
                   <div className="flex justify-between text-[11px] font-mono tabular-nums">
@@ -1785,22 +1779,22 @@ const Dashboard = () => {
               </div>
 
               {/* Metric 3: Laba Bersih Operasional */}
-              <div key="ALL-kpi-3" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group delay-200">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-muted">Laba Bersih Operasional</p>
-                    <h3 className={`text-2xl font-bold mt-1 font-mono tabular-nums tracking-tight ${segmentedExpenses.holdingNetProfit >= 0 ? 'text-success' : 'text-destructive'}`}>
-                      {formatRupiah(segmentedExpenses.holdingNetProfit)}
-                    </h3>
+              <div key="ALL-kpi-3" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group delay-200 min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Laba Bersih Operasional</p>
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full font-mono tabular-nums whitespace-nowrap shrink-0 border ${
+                      segmentedExpenses.holdingNetProfit >= 0 ? 'bg-success-bg text-success border-success/30' : 'bg-destructive-bg text-destructive border-destructive/30'
+                    }`}>
+                      {segmentedExpenses.holdingNetProfit >= 0 ? <TrendingUp size={12} strokeWidth={2} /> : <TrendingDown size={12} strokeWidth={2} />}
+                      {segmentedExpenses.holdingProfitMargin === '0.0' && segmentedExpenses.holdingNetProfit < 0
+                        ? 'Defisit'
+                        : `${segmentedExpenses.holdingProfitMargin}% Margin`}
+                    </span>
                   </div>
-                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono tabular-nums shrink-0 border ${
-                    segmentedExpenses.holdingNetProfit >= 0 ? 'bg-success-bg text-success border-success/30' : 'bg-destructive-bg text-destructive border-destructive/30'
-                  }`}>
-                    {segmentedExpenses.holdingNetProfit >= 0 ? <TrendingUp size={12} strokeWidth={2} /> : <TrendingDown size={12} strokeWidth={2} />}
-                    {segmentedExpenses.holdingProfitMargin === '0.0' && segmentedExpenses.holdingNetProfit < 0
-                      ? 'Defisit'
-                      : `${segmentedExpenses.holdingProfitMargin}% Margin`}
-                  </span>
+                  <h3 className={`text-2xl font-bold mt-2 font-mono tabular-nums tracking-tight truncate ${segmentedExpenses.holdingNetProfit >= 0 ? 'text-success' : 'text-destructive'}`}>
+                    {formatRupiah(segmentedExpenses.holdingNetProfit)}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   {segmentedExpenses.holdingNetProfit < 0 ? (
@@ -1826,18 +1820,18 @@ const Dashboard = () => {
               </div>
 
               {/* Metric 4: Likuiditas Kas & Sinergi Toko */}
-              <div key="ALL-kpi-4" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group delay-300">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-muted">Likuiditas Kas &amp; Sinergi Toko</p>
-                    <h3 className="text-2xl font-bold text-primary mt-1 font-mono tabular-nums tracking-tight">
-                      {advancedKPIs.crossConversionRate}% <span className="text-xs text-muted font-normal font-sans">Estafet</span>
-                    </h3>
+              <div key="ALL-kpi-4" className="bg-surface border border-border hover:border-border-hover rounded-xl p-5 flex flex-col justify-between transition-colors group delay-300 min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Likuiditas Kas &amp; Sinergi Toko</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30 font-mono tabular-nums whitespace-nowrap shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+                      <Store size={12} strokeWidth={2} />
+                      {advancedKPIs.crossCount} Pesanan
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30 font-mono tabular-nums shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
-                    <Store size={12} strokeWidth={2} />
-                    {advancedKPIs.crossCount} Pesanan
-                  </span>
+                  <h3 className="text-2xl font-bold text-primary mt-2 font-mono tabular-nums tracking-tight">
+                    {advancedKPIs.crossConversionRate}% <span className="text-xs text-muted font-normal font-sans">Estafet</span>
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1">
@@ -1855,18 +1849,18 @@ const Dashboard = () => {
           {activeSection === 'CARWASH' && (
             <>
               {/* CW Card 1: Omzet Divisi Carwash */}
-              <div key="CW-kpi-1" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-muted">Omzet Divisi Carwash</p>
-                    <h3 className="text-2xl font-bold text-primary mt-1 font-mono tabular-nums tracking-tight">
-                      {formatRupiah(carwashAnalytics.totalRevenue)}
-                    </h3>
+              <div key="CW-kpi-1" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Omzet Divisi Carwash</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground border border-primary/25 font-mono tabular-nums whitespace-nowrap shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+                      <Car size={12} strokeWidth={2} />
+                      {overviewStats.totalRevenue > 0 ? ((carwashAnalytics.totalRevenue / overviewStats.totalRevenue) * 100).toFixed(0) : 0}% Holding
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-primary-soft text-primary-soft-foreground border border-primary/25 font-mono tabular-nums shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
-                    <Car size={12} strokeWidth={2} />
-                    {overviewStats.totalRevenue > 0 ? ((carwashAnalytics.totalRevenue / overviewStats.totalRevenue) * 100).toFixed(0) : 0}% Holding
-                  </span>
+                  <h3 className="text-2xl font-bold text-primary mt-2 font-mono tabular-nums tracking-tight truncate">
+                    {formatRupiah(carwashAnalytics.totalRevenue)}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1 font-mono tabular-nums">
@@ -1882,26 +1876,20 @@ const Dashboard = () => {
               <div
                 key="CW-kpi-2"
                 onClick={() => { setSelectedExpenseDivision('CARWASH'); setShowExpenseModal(true) }}
-                className="bg-surface border border-border hover:border-primary/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group cursor-pointer active:scale-[0.99] animate-slide-up delay-100"
+                className="bg-surface border border-border hover:border-primary/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group cursor-pointer active:scale-[0.99] animate-slide-up delay-100 min-w-0 overflow-hidden"
                 title="Klik untuk melihat rincian pengeluaran divisi carwash"
               >
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-xs font-medium text-muted">Pengeluaran Carwash</p>
-                      <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-primary-soft text-primary-soft-foreground font-semibold flex items-center gap-0.5">
-                        <Eye size={10} />
-                        Detail
-                      </span>
-                    </div>
-                    <h3 className="text-2xl font-bold text-destructive mt-1 font-mono tabular-nums tracking-tight">
-                      {formatRupiah(segmentedExpenses.carwashExp)}
-                    </h3>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Pengeluaran Carwash</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-destructive-bg text-destructive border border-destructive/30 font-mono whitespace-nowrap shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+                      <TrendingDown size={12} strokeWidth={2} />
+                      Beban Cuci
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-destructive-bg text-destructive border border-destructive/30 font-mono shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
-                    <TrendingDown size={12} strokeWidth={2} />
-                    Beban Cuci
-                  </span>
+                  <h3 className="text-2xl font-bold text-destructive mt-2 font-mono tabular-nums tracking-tight truncate">
+                    {formatRupiah(segmentedExpenses.carwashExp)}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1">
@@ -1914,20 +1902,20 @@ const Dashboard = () => {
               </div>
 
               {/* CW Card 3: Kas Bersih Carwash (Net Profit) */}
-              <div key="CW-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-200">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-muted">Kas Bersih Carwash</p>
-                    <h3 className={`text-2xl font-bold mt-1 font-mono tabular-nums tracking-tight ${segmentedExpenses.carwashNetProfit >= 0 ? 'text-success' : 'text-destructive'}`}>
-                      {formatRupiah(segmentedExpenses.carwashNetProfit)}
-                    </h3>
+              <div key="CW-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-200 min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Kas Bersih Carwash</p>
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full font-mono tabular-nums whitespace-nowrap shrink-0 border transition-transform duration-200 group-hover:scale-[1.03] ${
+                      segmentedExpenses.carwashNetProfit >= 0 ? 'bg-success-bg text-success border-success/30' : 'bg-destructive-bg text-destructive border-destructive/30'
+                    }`}>
+                      {segmentedExpenses.carwashNetProfit >= 0 ? <TrendingUp size={12} strokeWidth={2} /> : <TrendingDown size={12} strokeWidth={2} />}
+                      {segmentedExpenses.carwashProfitMargin}% Margin
+                    </span>
                   </div>
-                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono tabular-nums shrink-0 border transition-transform duration-200 group-hover:scale-[1.03] ${
-                    segmentedExpenses.carwashNetProfit >= 0 ? 'bg-success-bg text-success border-success/30' : 'bg-destructive-bg text-destructive border-destructive/30'
-                  }`}>
-                    {segmentedExpenses.carwashNetProfit >= 0 ? <TrendingUp size={12} strokeWidth={2} /> : <TrendingDown size={12} strokeWidth={2} />}
-                    {segmentedExpenses.carwashProfitMargin}% Margin
-                  </span>
+                  <h3 className={`text-2xl font-bold mt-2 font-mono tabular-nums tracking-tight truncate ${segmentedExpenses.carwashNetProfit >= 0 ? 'text-success' : 'text-destructive'}`}>
+                    {formatRupiah(segmentedExpenses.carwashNetProfit)}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1">
@@ -1940,18 +1928,18 @@ const Dashboard = () => {
               </div>
 
               {/* CW Card 4: Volume & Utilisasi Bay */}
-              <div key="CW-kpi-4" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-300">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-muted">Utilisasi Bay Cuci</p>
-                    <h3 className="text-2xl font-bold text-primary mt-1 font-mono tabular-nums tracking-tight">
-                      {advancedKPIs.capacityEfficiency}%
-                    </h3>
+              <div key="CW-kpi-4" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-300 min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Utilisasi Bay Cuci</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30 font-mono tabular-nums whitespace-nowrap shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+                      <Layers size={12} strokeWidth={2} />
+                      Target {targetCapacity}/Hari
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30 font-mono tabular-nums shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
-                    <Layers size={12} strokeWidth={2} />
-                    Target {targetCapacity}/Hari
-                  </span>
+                  <h3 className="text-2xl font-bold text-primary mt-2 font-mono tabular-nums tracking-tight">
+                    {advancedKPIs.capacityEfficiency}%
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1 font-mono tabular-nums">
@@ -1969,18 +1957,18 @@ const Dashboard = () => {
           {activeSection === 'CAFE' && (
             <>
               {/* Cafe Card 1: Omzet Divisi Cafe */}
-              <div key="CAFE-kpi-1" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-muted">Omzet Divisi Cafe &amp; Resto</p>
-                    <h3 className="text-2xl font-bold text-warning mt-1 font-mono tabular-nums tracking-tight">
-                      {formatRupiah(cafeAnalytics.totalRevenue)}
-                    </h3>
+              <div key="CAFE-kpi-1" className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Omzet Divisi Cafe &amp; Resto</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30 font-mono tabular-nums whitespace-nowrap shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+                      <Coffee size={12} strokeWidth={2} />
+                      {overviewStats.totalRevenue > 0 ? ((cafeAnalytics.totalRevenue / overviewStats.totalRevenue) * 100).toFixed(0) : 0}% Holding
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30 font-mono tabular-nums shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
-                    <Coffee size={12} strokeWidth={2} />
-                    {overviewStats.totalRevenue > 0 ? ((cafeAnalytics.totalRevenue / overviewStats.totalRevenue) * 100).toFixed(0) : 0}% Holding
-                  </span>
+                  <h3 className="text-2xl font-bold text-warning mt-2 font-mono tabular-nums tracking-tight truncate">
+                    {formatRupiah(cafeAnalytics.totalRevenue)}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1 font-mono tabular-nums">
@@ -1996,26 +1984,20 @@ const Dashboard = () => {
               <div
                 key="CAFE-kpi-2"
                 onClick={() => { setSelectedExpenseDivision('CAFE'); setShowExpenseModal(true) }}
-                className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group cursor-pointer active:scale-[0.99] animate-slide-up delay-100"
+                className="bg-surface border border-border hover:border-warning/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group cursor-pointer active:scale-[0.99] animate-slide-up delay-100 min-w-0 overflow-hidden"
                 title="Klik untuk melihat rincian pengeluaran divisi cafe & resto"
               >
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-xs font-medium text-muted">Pengeluaran Cafe &amp; Resto</p>
-                      <span className="text-[11px] px-1.5 py-0.5 rounded-md bg-warning-bg text-warning font-semibold flex items-center gap-0.5">
-                        <Eye size={10} />
-                        Detail
-                      </span>
-                    </div>
-                    <h3 className="text-2xl font-bold text-destructive mt-1 font-mono tabular-nums tracking-tight">
-                      {formatRupiah(segmentedExpenses.cafeExp)}
-                    </h3>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Pengeluaran Cafe &amp; Resto</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-destructive-bg text-destructive border border-destructive/30 font-mono whitespace-nowrap shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
+                      <TrendingDown size={12} strokeWidth={2} />
+                      Beban F&amp;B
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-destructive-bg text-destructive border border-destructive/30 font-mono shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">
-                    <TrendingDown size={12} strokeWidth={2} />
-                    Beban F&amp;B
-                  </span>
+                  <h3 className="text-2xl font-bold text-destructive mt-2 font-mono tabular-nums tracking-tight truncate">
+                    {formatRupiah(segmentedExpenses.cafeExp)}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1">
@@ -2028,20 +2010,20 @@ const Dashboard = () => {
               </div>
 
               {/* Cafe Card 3: Kas Bersih Cafe (Net Profit) */}
-              <div key="CAFE-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-200">
-                <div className="flex justify-between items-start gap-2">
-                  <div>
-                    <p className="text-xs font-medium text-muted">Kas Bersih Cafe</p>
-                    <h3 className={`text-2xl font-bold mt-1 font-mono tabular-nums tracking-tight ${segmentedExpenses.cafeNetProfit >= 0 ? 'text-success' : 'text-destructive'}`}>
-                      {formatRupiah(segmentedExpenses.cafeNetProfit)}
-                    </h3>
+              <div key="CAFE-kpi-3" className="bg-surface border border-border hover:border-success/45 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-200 min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Kas Bersih Cafe</p>
+                    <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full font-mono tabular-nums whitespace-nowrap shrink-0 border transition-transform duration-200 group-hover:scale-[1.03] ${
+                      segmentedExpenses.cafeNetProfit >= 0 ? 'bg-success-bg text-success border-success/30' : 'bg-destructive-bg text-destructive border-destructive/30'
+                    }`}>
+                      {segmentedExpenses.cafeNetProfit >= 0 ? <TrendingUp size={12} strokeWidth={2} /> : <TrendingDown size={12} strokeWidth={2} />}
+                      {segmentedExpenses.cafeProfitMargin}% Margin
+                    </span>
                   </div>
-                  <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full font-mono tabular-nums shrink-0 border transition-transform duration-200 group-hover:scale-[1.03] ${
-                    segmentedExpenses.cafeNetProfit >= 0 ? 'bg-success-bg text-success border-success/30' : 'bg-destructive-bg text-destructive border-destructive/30'
-                  }`}>
-                    {segmentedExpenses.cafeNetProfit >= 0 ? <TrendingUp size={12} strokeWidth={2} /> : <TrendingDown size={12} strokeWidth={2} />}
-                    {segmentedExpenses.cafeProfitMargin}% Margin
-                  </span>
+                  <h3 className={`text-2xl font-bold mt-2 font-mono tabular-nums tracking-tight truncate ${segmentedExpenses.cafeNetProfit >= 0 ? 'text-success' : 'text-destructive'}`}>
+                    {formatRupiah(segmentedExpenses.cafeNetProfit)}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1">
@@ -2054,18 +2036,18 @@ const Dashboard = () => {
               </div>
 
               {/* Cafe Card 4: Top Seller Menu & AOV */}
-              <div key="CAFE-kpi-4" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-300">
-                <div className="flex justify-between items-start gap-2">
-                  <div className="min-w-0 pr-2">
-                    <p className="text-xs font-medium text-muted">Menu Terlaris (Champion)</p>
-                    <h3 className="text-lg font-bold text-foreground mt-1 tracking-tight truncate" title={cafeAnalytics.topMenus[0]?.nama || 'Kopi / Minuman'}>
-                      {cafeAnalytics.topMenus[0]?.nama || 'Menu Favorit'}
-                    </h3>
+              <div key="CAFE-kpi-4" className="bg-surface border border-border hover:border-primary/40 rounded-2xl p-5 flex flex-col justify-between transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-md shadow-xs group hover:-translate-y-0.5 delay-300 min-w-0 overflow-hidden">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 min-w-0">
+                    <p className="text-xs font-medium text-muted leading-snug min-w-0">Menu Terlaris (Champion)</p>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30 font-mono tabular-nums whitespace-nowrap shrink-0">
+                      <Star size={12} strokeWidth={2} className="fill-warning text-warning" />
+                      {cafeAnalytics.topMenus[0]?.qty || 0} Porsi
+                    </span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-warning-bg text-warning border border-warning/30 font-mono tabular-nums shrink-0">
-                    <Star size={12} strokeWidth={2} className="fill-warning text-warning" />
-                    {cafeAnalytics.topMenus[0]?.qty || 0} Porsi
-                  </span>
+                  <h3 className="text-lg font-bold text-foreground mt-2 tracking-tight truncate" title={cafeAnalytics.topMenus[0]?.nama || 'Kopi / Minuman'}>
+                    {cafeAnalytics.topMenus[0]?.nama || 'Menu Favorit'}
+                  </h3>
                 </div>
                 <div className="mt-4 pt-3 border-t border-border text-xs">
                   <p className="font-semibold text-foreground flex items-center gap-1 truncate font-mono tabular-nums">
