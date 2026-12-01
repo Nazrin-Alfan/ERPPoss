@@ -5069,7 +5069,7 @@ export const createLocalClient = (options = {}) => {
         const {
           p_tenant_id,
           p_name,
-          p_scopes = ['read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers'],
+          p_scopes = ['read:insights', 'read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers'],
           p_branch_id = null,
           p_expires_in_days = null,
         } = params || {}
@@ -5119,7 +5119,7 @@ export const createLocalClient = (options = {}) => {
           }
         }
 
-        const allowedScopes = ['read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers']
+        const allowedScopes = ['read:insights', 'read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers']
         const cleanScopes = Array.from(
           new Set((Array.isArray(p_scopes) ? p_scopes : allowedScopes).filter((s) => allowedScopes.includes(s)))
         )

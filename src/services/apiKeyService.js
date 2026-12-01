@@ -2,6 +2,12 @@ import { supabase } from '../supabaseClient'
 
 export const API_KEY_SCOPES = [
   {
+    key: 'read:insights',
+    label: 'Ringkasan AI 360° (Briefing)',
+    endpoint: '/v1/ai/briefing',
+    description: 'KPI bisnis deterministik Zero-PII: omzet Cash/QRIS, OPEX, laba bersih, saldo kantong, stok kritis, & shift.'
+  },
+  {
     key: 'read:sales',
     label: 'Penjualan & Struk',
     endpoint: '/v1/sales',

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, AlertTriangle, RefreshCw, Terminal } from 'lucide-react'
+import { ArrowLeft, AlertTriangle, Key, RefreshCw, Terminal } from 'lucide-react'
 import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
+import { hasPermission } from '../constants/roles'
 import ExecutivePromptStudio from '../components/dashboard/ExecutivePromptStudio'
 import {
   applyTenantFilter,
@@ -89,6 +90,7 @@ const AIStudio = () => {
   const { activeTenant, profile } = useAuth()
   const targetTenantId = activeTenant?.id || profile?.tenant_id || null
   const tenantBusinessType = activeTenant?.business_type || 'HYBRID'
+  const canManageApiKeys = hasPermission(profile?.role, 'CAN_MANAGE_API_KEYS', activeTenant?.role_overrides)
 
   const [historyWindowDays, setHistoryWindowDays] = useState(90)
   const [loading, setLoading] = useState(true)
@@ -199,6 +201,17 @@ const AIStudio = () => {
               )
             })}
           </div>
+
+          {canManageApiKeys && (
+            <button
+              type="button"
+              onClick={() => navigate('/admin?tab=api-keys')}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl bg-subsurface hover:bg-surface-hover border border-primary/35 text-xs font-semibold text-primary flex items-center gap-1.5 transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <Key size={14} strokeWidth={1.75} />
+              <span>Live AI Agent API</span>
+            </button>
+          )}
 
           <button
             type="button"

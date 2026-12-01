@@ -1,13 +1,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createLocalClient } from '../localDbEngine'
 import { ROLES, hasPermission } from '../../constants/roles'
 
 const ROOT = process.cwd()
 
-describe('Tenant API Key Management & Security Contracts (TDD)', () => {
+describe('Tenant API Key Management & Lean AI Agent Gateway (TDD)', () => {
   let db
 
   beforeEach(() => {
@@ -33,8 +33,7 @@ describe('Tenant API Key Management & Security Contracts (TDD)', () => {
     expect(hasPermission(ROLES.KARYAWAN_CUCI, 'CAN_MANAGE_API_KEYS', maliciousOverrides)).toBe(false)
   })
 
-  it('TC_API_02: Owner can create & revoke tenant API key, stores SHA-256 hash (not plaintext), and rejects cross-tenant & non-privileged roles', async () => {
-    // 1. Login as Owner of default tenant
+  it('TC_API_02: Owner can create (with read:insights) & revoke tenant API key, stores SHA-256 hash, and rejects cross-tenant & non-privileged roles', async () => {
     const { data: ownerLogin } = await db.auth.signInWithPassword({
       email: 'owner@relaypos.com',
       password: 'password123'
@@ -43,8 +42,8 @@ describe('Tenant API Key Management & Security Contracts (TDD)', () => {
 
     const createRes = await db.rpc('fn_create_tenant_api_key', {
       p_tenant_id: ownerTenantId,
-      p_name: 'Integrasi BI & Akuntansi',
-      p_scopes: ['read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers'],
+      p_name: 'AI Agent Claude & ChatGPT',
+      p_scopes: ['read:insights', 'read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers'],
       p_branch_id: null,
       p_expires_in_days: 90
     })
@@ -58,9 +57,10 @@ describe('Tenant API Key Management & Security Contracts (TDD)', () => {
 
     const record = createRes.data?.record
     expect(record?.tenant_id).toBe(ownerTenantId)
-    expect(record?.name).toBe('Integrasi BI & Akuntansi')
+    expect(record?.name).toBe('AI Agent Claude & ChatGPT')
     expect(record?.is_active).toBe(true)
-    expect(record?.scopes).toEqual(['read:sales', 'read:cashflow', 'read:inventory', 'read:shifts', 'read:customers'])
+    expect(record?.scopes).toContain('read:insights')
+    expect(record?.scopes).toHaveLength(6)
 
     // Verify stored row uses SHA-256 hash and NEVER stores plaintext rawKey
     const expectedHash = crypto.createHash('sha256').update(rawKey).digest('hex')
@@ -71,16 +71,16 @@ describe('Tenant API Key Management & Security Contracts (TDD)', () => {
     expect(stored.key_hash).not.toBe(rawKey)
     expect(stored.key_prefix).toBe(rawKey.slice(0, 18))
 
-    // 2. Cross-tenant create must fail with TENANT_FORBIDDEN
+    // Cross-tenant create must fail with TENANT_FORBIDDEN
     const crossTenantRes = await db.rpc('fn_create_tenant_api_key', {
       p_tenant_id: '00000000-0000-4000-8000-000000009999',
       p_name: 'Cross Tenant Attack',
-      p_scopes: ['read:sales']
+      p_scopes: ['read:insights']
     })
     expect(crossTenantRes.error).toBeTruthy()
     expect(String(crossTenantRes.error.message)).toMatch(/TENANT_FORBIDDEN/i)
 
-    // 3. Admin (Cabang) & Kasir must be rejected with FORBIDDEN
+    // Admin (Cabang) & Kasir must be rejected with FORBIDDEN
     await db.auth.signInWithPassword({ email: 'admin@relaypos.com', password: 'password123' })
     const adminRes = await db.rpc('fn_create_tenant_api_key', {
       p_tenant_id: ownerTenantId,
@@ -98,7 +98,7 @@ describe('Tenant API Key Management & Security Contracts (TDD)', () => {
     expect(kasirRevokeRes.error).toBeTruthy()
     expect(String(kasirRevokeRes.error.message)).toMatch(/FORBIDDEN/i)
 
-    // 4. Owner revokes key cleanly
+    // Owner revokes key cleanly
     await db.auth.signInWithPassword({ email: 'owner@relaypos.com', password: 'password123' })
     const revokeRes = await db.rpc('fn_revoke_tenant_api_key', {
       p_tenant_id: ownerTenantId,
@@ -114,38 +114,155 @@ describe('Tenant API Key Management & Security Contracts (TDD)', () => {
     expect(updatedRow?.revoked_at).toBeTruthy()
   })
 
-  it('TC_API_03: SQL migration enforces SHA-256 hashing, fn_is_tenant_wide_manager RLS, and revokes direct table writes', () => {
-    const migPath = path.join(ROOT, 'supabase/migrations/20261201000001_tenant_api_keys.sql')
-    expect(fs.existsSync(migPath)).toBe(true)
-    const sql = fs.readFileSync(migPath, 'utf8')
+  it('TC_API_03: SQL migrations enforce DB-level isolation, real schema columns, Zero-PII, and throttled last_used_at', () => {
+    const mig1 = fs.readFileSync(path.join(ROOT, 'supabase/migrations/20261201000001_tenant_api_keys.sql'), 'utf8')
+    expect(mig1).toContain('CREATE TABLE IF NOT EXISTS public.tenant_api_keys')
+    expect(mig1).toContain('fn_is_tenant_wide_manager()')
+    expect(mig1).toMatch(/REVOKE\s+INSERT,\s*UPDATE,\s*DELETE\s+ON\s+TABLE\s+public\.tenant_api_keys\s+FROM\s+authenticated/i)
 
-    expect(sql).toContain('CREATE TABLE IF NOT EXISTS public.tenant_api_keys')
-    expect(sql).toContain('fn_create_tenant_api_key')
-    expect(sql).toContain('fn_revoke_tenant_api_key')
-    expect(sql).toContain('fn_is_tenant_wide_manager()')
-    expect(sql).toContain('sha256')
-    expect(sql).toMatch(/REVOKE\s+INSERT,\s*UPDATE,\s*DELETE\s+ON\s+TABLE\s+public\.tenant_api_keys\s+FROM\s+authenticated/i)
+    const mig2Path = path.join(ROOT, 'supabase/migrations/20261201000002_ai_agent_gateway_lean.sql')
+    expect(fs.existsSync(mig2Path)).toBe(true)
+    const mig2 = fs.readFileSync(mig2Path, 'utf8')
+
+    expect(mig2).toContain('fn_api_query_tenant_data')
+    expect(mig2).toContain('read:insights')
+    expect(mig2).toContain('id_barang')
+    expect(mig2).toContain("INTERVAL '5 minutes'")
+    expect(mig2).toMatch(/REVOKE\s+ALL\s+ON\s+FUNCTION\s+public\.fn_api_query_tenant_data[\s\S]*FROM\s+PUBLIC,\s*anon,\s*authenticated/i)
+    expect(mig2).toMatch(/GRANT\s+EXECUTE\s+ON\s+FUNCTION\s+public\.fn_api_query_tenant_data[\s\S]*TO\s+service_role/i)
+
+    // Regression guards for ponytail-review bugs #1, #2, #3
+    expect(mig2).not.toContain('subscription_status')
+    expect(mig2).not.toMatch(/\bsku\b/i)
+    expect(mig2).not.toContain('no_telepon')
+    expect(mig2).not.toContain('no_whatsapp')
   })
 
-  it('TC_API_04: Edge Function tenant-api exposes all 5 tenant-scoped endpoints with SHA-256 key validation', () => {
-    const fnPath = path.join(ROOT, 'supabase/functions/tenant-api/index.ts')
-    expect(fs.existsSync(fnPath)).toBe(true)
-    const src = fs.readFileSync(fnPath, 'utf8')
+  it('TC_API_04: Gateway runtime handles public OpenAPI 3.1, auth/UUID validation, REST endpoints, and MCP JSON-RPC tools', async () => {
+    const { createTenantApiHandler } = await import('../../../supabase/functions/tenant-api/gateway.ts')
+    const invokeQuery = vi.fn(async ({ keyHash, resource, params }) => ({
+      ok: true,
+      status: 200,
+      payload: {
+        success: true,
+        resource,
+        echo_hash_len: keyHash.length,
+        params
+      }
+    }))
 
-    expect(src).toContain('x-api-key')
-    expect(src).toContain('SHA-256')
-    expect(src).toContain('tenant_api_keys')
-    expect(src).toContain(".eq('tenant_id', keyRow.tenant_id)")
-    expect(src).toContain('read:sales')
-    expect(src).toContain('read:cashflow')
-    expect(src).toContain('read:inventory')
-    expect(src).toContain('read:shifts')
-    expect(src).toContain('read:customers')
-    expect(src).toContain("'struk'")
-    expect(src).toContain("'cashflow'")
-    expect(src).toContain("'v_pocket_balances'")
-    expect(src).toContain("'stok_barang'")
-    expect(src).toContain("'cashier_shift_closings'")
-    expect(src).toContain("'crm_customers'")
+    const handler = createTenantApiHandler({ invokeQuery })
+    const validKey = 'rpos_live_1234567890abcdef1234567890abcdef12345678'
+    const expectedHash = crypto.createHash('sha256').update(validKey).digest('hex')
+
+    // 1. Public GET /v1/openapi.json MUST work WITHOUT x-api-key (ChatGPT Custom GPT import)
+    const openApiRes = await handler(new Request('https://example.supabase.co/functions/v1/tenant-api/v1/openapi.json'))
+    expect(openApiRes.status).toBe(200)
+    const openApiBody = await openApiRes.json()
+    expect(openApiBody.openapi).toBe('3.1.0')
+    expect(openApiBody.paths['/v1/ai/briefing']).toBeDefined()
+    expect(openApiBody.paths['/v1/sales']).toBeDefined()
+    expect(openApiBody.paths['/v1/cashflow']).toBeDefined()
+    expect(openApiBody.paths['/v1/inventory']).toBeDefined()
+    expect(openApiBody.paths['/v1/shifts']).toBeDefined()
+    expect(openApiBody.paths['/v1/customers']).toBeDefined()
+    expect(invokeQuery).not.toHaveBeenCalled()
+
+    // 2. Protected REST endpoint without API key returns 401
+    const unauthRes = await handler(new Request('https://example.supabase.co/functions/v1/tenant-api/v1/sales'))
+    expect(unauthRes.status).toBe(401)
+
+    // 3. Invalid branch_id UUID rejected with 400 BEFORE hitting DB
+    const badBranchRes = await handler(
+      new Request('https://example.supabase.co/functions/v1/tenant-api/v1/sales?branch_id=not-a-uuid', {
+        headers: { 'x-api-key': validKey }
+      })
+    )
+    expect(badBranchRes.status).toBe(400)
+    expect(invokeQuery).not.toHaveBeenCalled()
+
+    // 4. Valid GET /v1/ai/briefing calls invokeQuery with SHA-256 hash and resource 'briefing'
+    const briefRes = await handler(
+      new Request('https://example.supabase.co/functions/v1/tenant-api/v1/ai/briefing?days=30', {
+        headers: { 'x-api-key': validKey }
+      })
+    )
+    expect(briefRes.status).toBe(200)
+    expect(invokeQuery).toHaveBeenCalledWith({
+      keyHash: expectedHash,
+      resource: 'briefing',
+      params: expect.objectContaining({ days: 30 })
+    })
+
+    // 5. MCP initialize & tools/list
+    const initRes = await handler(
+      new Request('https://example.supabase.co/functions/v1/tenant-api/mcp', {
+        method: 'POST',
+        headers: { 'x-api-key': validKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} })
+      })
+    )
+    expect(initRes.status).toBe(200)
+    const initJson = await initRes.json()
+    expect(initJson.result?.serverInfo?.name).toBe('relaypos-tenant-api')
+    expect(initJson.result?.capabilities?.tools).toBeDefined()
+
+    const listRes = await handler(
+      new Request('https://example.supabase.co/functions/v1/tenant-api/mcp', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${validKey}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} })
+      })
+    )
+    expect(listRes.status).toBe(200)
+    const listJson = await listRes.json()
+    const toolNames = (listJson.result?.tools || []).map((t) => t.name)
+    expect(toolNames).toEqual([
+      'get_business_briefing',
+      'get_sales',
+      'get_cashflow',
+      'get_inventory',
+      'get_shift_closings',
+      'get_customer_segments'
+    ])
+    expect(listJson.result.tools.every((t) => t.annotations?.readOnlyHint === true)).toBe(true)
+
+    // 6. MCP tools/call invokes invokeQuery cleanly & propagates error flag
+    const callRes = await handler(
+      new Request('https://example.supabase.co/functions/v1/tenant-api/mcp', {
+        method: 'POST',
+        headers: { 'x-api-key': validKey, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: { name: 'get_inventory', arguments: { low_stock: true, limit: 25 } }
+        })
+      })
+    )
+    expect(callRes.status).toBe(200)
+    const callJson = await callRes.json()
+    expect(callJson.result?.isError).toBeFalsy()
+    expect(invokeQuery).toHaveBeenLastCalledWith({
+      keyHash: expectedHash,
+      resource: 'inventory',
+      params: expect.objectContaining({ low_stock: true, limit: 25 })
+    })
+
+    invokeQuery.mockResolvedValueOnce({ ok: false, status: 403, error: 'FORBIDDEN: Missing scope' })
+    const errCallRes = await handler(
+      new Request('https://example.supabase.co/functions/v1/tenant-api/mcp', {
+        method: 'POST',
+        headers: { 'x-api-key': validKey, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 4,
+          method: 'tools/call',
+          params: { name: 'get_sales', arguments: {} }
+        })
+      })
+    )
+    const errCallJson = await errCallRes.json()
+    expect(errCallJson.result?.isError).toBe(true)
   })
 })

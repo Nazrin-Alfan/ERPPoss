@@ -42,6 +42,7 @@ export default function TenantApiKeyManager({ tenantId: propTenantId = null, ini
   // One-time revealed secret & copy status
   const [revealedKey, setRevealedKey] = useState(null)
   const [copiedId, setCopiedId] = useState('')
+  const [agentGuideTab, setAgentGuideTab] = useState('claude')
   const [revokeTarget, setRevokeTarget] = useState(null)
   const [revoking, setRevoking] = useState(false)
 
@@ -177,10 +178,22 @@ export default function TenantApiKeyManager({ tenantId: propTenantId = null, ini
     }
   }
 
-  const sampleCurl = useMemo(() => {
+  const openApiUrl = `${baseApiUrl}/v1/openapi.json`
+  const mcpUrl = `${baseApiUrl}/mcp`
+
+  const agentSnippet = useMemo(() => {
     const displayKey = revealedKey?.apiKey || 'rpos_live_TEMPEL_API_KEY_ANDA'
-    return `curl -s "${baseApiUrl}/v1/sales?from=2026-12-01&limit=50" \\\n  -H "x-api-key: ${displayKey}"`
-  }, [baseApiUrl, revealedKey])
+    if (agentGuideTab === 'chatgpt') {
+      return `1. Buka ChatGPT > Create GPT > Actions > Import from URL\n2. Masukkan URL:\n   ${openApiUrl}\n3. Authentication: API Key > Custom Header Name: x-api-key\n4. Tempel Key:\n   ${displayKey}`
+    }
+    if (agentGuideTab === 'gemini') {
+      return `// Gemini CLI (~/.gemini/settings.json) — bukan Gemini Web konsumen\n{\n  "mcpServers": {\n    "relaypos": {\n      "httpUrl": "${mcpUrl}",\n      "headers": {\n        "x-api-key": "${displayKey}"\n      }\n    }\n  }\n}`
+    }
+    if (agentGuideTab === 'curl') {
+      return `curl -s "${baseApiUrl}/v1/ai/briefing?days=30" \\\n  -H "x-api-key: ${displayKey}"`
+    }
+    return `// Claude / Antigravity Remote MCP Config\n{\n  "mcpServers": {\n    "relaypos": {\n      "type": "streamable-http",\n      "url": "${mcpUrl}",\n      "headers": {\n        "x-api-key": "${displayKey}"\n      }\n    }\n  }\n}`
+  }, [agentGuideTab, baseApiUrl, mcpUrl, openApiUrl, revealedKey])
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -371,64 +384,89 @@ export default function TenantApiKeyManager({ tenantId: propTenantId = null, ini
           </div>
         </form>
 
-        {/* Endpoint Reference Card */}
+        {/* Endpoint & AI Agent Quick-Connect Card */}
         <div className="bg-surface border border-border shadow-sm rounded-2xl p-5 space-y-3 flex flex-col justify-between">
           <div className="space-y-3">
             <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
               <Terminal size={16} className="text-primary" />
-              <span>Endpoint &amp; Contoh Panggilan</span>
+              <span>Hubungkan AI Agent (Zero-PII)</span>
             </h4>
+
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-muted mb-1">Base URL</div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-muted mb-1">Remote MCP URL (Claude / Antigravity / Gemini CLI)</div>
               <div className="flex items-center gap-1.5">
                 <code className="flex-1 px-2.5 py-2 rounded-lg bg-subsurface border border-border font-mono text-[11px] text-foreground break-all">
-                  {baseApiUrl}
+                  {mcpUrl}
                 </code>
                 <button
                   type="button"
-                  onClick={() => handleCopyText(baseApiUrl, 'base-url')}
-                  aria-label="Salin Base URL API"
+                  onClick={() => handleCopyText(mcpUrl, 'mcp-url')}
+                  aria-label="Salin Remote MCP URL"
                   className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-subsurface hover:bg-surface-hover border border-border text-foreground cursor-pointer"
                 >
-                  {copiedId === 'base-url' ? <Check size={14} className="text-success" /> : <Copy size={14} />}
+                  {copiedId === 'mcp-url' ? <Check size={14} className="text-success" /> : <Copy size={14} />}
                 </button>
               </div>
             </div>
 
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wider text-muted mb-1">
-                Daftar Resource (`GET`)
-              </div>
-              <ul className="space-y-1 text-[11px] font-mono text-muted">
-                {API_KEY_SCOPES.map((s) => (
-                  <li key={s.key} className="flex justify-between gap-2 bg-subsurface px-2.5 py-1 rounded-lg border border-border/60">
-                    <span className="text-foreground font-semibold">{s.endpoint}</span>
-                    <span>{s.key}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Contoh cURL</span>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-muted mb-1">OpenAPI 3.1 URL (ChatGPT Custom GPT / AI Studio)</div>
+              <div className="flex items-center gap-1.5">
+                <code className="flex-1 px-2.5 py-2 rounded-lg bg-subsurface border border-border font-mono text-[11px] text-foreground break-all">
+                  {openApiUrl}
+                </code>
                 <button
                   type="button"
-                  onClick={() => handleCopyText(sampleCurl, 'curl-cmd')}
-                  className="text-[11px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                  onClick={() => handleCopyText(openApiUrl, 'openapi-url')}
+                  aria-label="Salin OpenAPI URL"
+                  className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-lg bg-subsurface hover:bg-surface-hover border border-border text-foreground cursor-pointer"
                 >
-                  {copiedId === 'curl-cmd' ? <Check size={12} /> : <Copy size={12} />}
-                  <span>{copiedId === 'curl-cmd' ? 'Tersalin' : 'Salin'}</span>
+                  {copiedId === 'openapi-url' ? <Check size={14} className="text-success" /> : <Copy size={14} />}
                 </button>
               </div>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-muted">Panduan Konfigurasi</span>
+                <button
+                  type="button"
+                  onClick={() => handleCopyText(agentSnippet, 'agent-snippet')}
+                  className="text-[11px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedId === 'agent-snippet' ? <Check size={12} /> : <Copy size={12} />}
+                  <span>{copiedId === 'agent-snippet' ? 'Tersalin' : 'Salin'}</span>
+                </button>
+              </div>
+              <div className="grid grid-cols-4 gap-1 bg-subsurface p-1 rounded-xl border border-border mb-2">
+                {[
+                  { id: 'claude', label: 'Claude/AGY' },
+                  { id: 'chatgpt', label: 'ChatGPT' },
+                  { id: 'gemini', label: 'Gemini CLI' },
+                  { id: 'curl', label: 'cURL' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAgentGuideTab(tab.id)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-bold transition-colors cursor-pointer ${
+                      agentGuideTab === tab.id
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
               <pre className="p-2.5 rounded-xl bg-subsurface border border-border font-mono text-[10px] text-foreground overflow-x-auto whitespace-pre-wrap break-all">
-                {sampleCurl}
+                {agentSnippet}
               </pre>
             </div>
           </div>
 
           <p className="text-[11px] text-muted border-t border-border pt-2.5">
-            Parameter opsional: <code className="font-mono">?from=YYYY-MM-DD&amp;to=YYYY-MM-DD&amp;page=1&amp;limit=100</code> (maks. 500 baris/request).
+            Read-only &amp; Zero-PII default (tanpa nomor HP/nama asli pelanggan). Gemini memakai <strong className="text-foreground">Gemini CLI / AI Studio</strong>, bukan Gemini Web konsumen.
           </p>
         </div>
       </div>
