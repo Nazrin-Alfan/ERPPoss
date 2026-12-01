@@ -45,22 +45,41 @@ import {
   isTukarUangStruk,
   classifyExpenseBucket
 } from '../utils/reportClassificationHelpers'
+import {
+  applyTenantFilter,
+  computeDashboardFetchWindow,
+  mergeUniqueRowsByKey,
+  MAX_ANALYTICS_PAGES
+} from '../utils/tenantQueryHelpers'
 
-// Helper function to fetch all rows beyond Supabase's default 1000 row REST limit
-const fetchAllRows = async (table, select = '*', dateColumn = null, start = null, end = null, tenantId = null) => {
+// Helper function to fetch bounded rows with safe pagination cap
+const fetchAllRows = async (
+  table,
+  select = '*',
+  dateColumn = null,
+  start = null,
+  end = null,
+  tenantId = null,
+  maxPages = MAX_ANALYTICS_PAGES
+) => {
   let allData = []
   let from = 0
+  let page = 0
   const step = 1000
-  while (true) {
-    let query = supabase.from(table).select(select)
-    if (tenantId) {
-      query = query.eq('tenant_id', tenantId)
-    }
+  const isDateOnlyColumn = dateColumn === 'tanggal'
+  while (page < maxPages) {
+    let query = applyTenantFilter(supabase.from(table).select(select), tenantId)
     if (dateColumn && start) {
-      query = query.gte(dateColumn, start)
+      const safeStart = isDateOnlyColumn ? String(start).slice(0, 10) : start
+      query = query.gte(dateColumn, safeStart)
     }
     if (dateColumn && end) {
-      const safeEnd = end.length <= 10 ? `${end}T23:59:59.999Z` : end
+      const rawEnd = String(end)
+      const safeEnd = isDateOnlyColumn
+        ? rawEnd.slice(0, 10)
+        : rawEnd.length <= 10
+          ? `${rawEnd}T23:59:59.999Z`
+          : rawEnd
       query = query.lte(dateColumn, safeEnd)
     }
     const { data, error } = await query.range(from, from + step - 1)
@@ -68,30 +87,35 @@ const fetchAllRows = async (table, select = '*', dateColumn = null, start = null
     allData = allData.concat(data)
     if (data.length < step) break
     from += step
+    page += 1
   }
   return allData
 }
 
-const fetchCafeRows = async (start = null, end = null, tenantId = null) => {
+const fetchCafeRows = async (
+  start = null,
+  end = null,
+  tenantId = null,
+  maxPages = MAX_ANALYTICS_PAGES
+) => {
   let allData = []
   let from = 0
+  let page = 0
   const step = 1000
-  while (true) {
-    let query = supabase.from('cafe').select('*, struk!inner(tanggal)')
-    if (tenantId) {
-      query = query.eq('tenant_id', tenantId)
-    }
+  while (page < maxPages) {
+    let query = applyTenantFilter(supabase.from('cafe').select('*, struk!inner(tanggal)'), tenantId)
     if (start) {
-      query = query.gte('struk.tanggal', start)
+      query = query.gte('struk.tanggal', String(start).slice(0, 10))
     }
     if (end) {
-      query = query.lte('struk.tanggal', end)
+      query = query.lte('struk.tanggal', String(end).slice(0, 10))
     }
     const { data, error } = await query.range(from, from + step - 1)
     if (error || !data || data.length === 0) break
     allData = allData.concat(data)
     if (data.length < step) break
     from += step
+    page += 1
   }
   return allData
 }
@@ -170,42 +194,46 @@ const Dashboard = () => {
     setLoading(true)
     setErrorMsg('')
     try {
-      let filterStart = null
-      let filterEnd = null
+      const fetchWindow = computeDashboardFetchWindow({ timeRange, startDate, endDate })
 
-      if (timeRange !== 'all') {
-        const now = new Date()
-        if (timeRange === 'today') {
-          filterStart = now.toLocaleDateString('en-CA')
-          filterEnd = filterStart
-        } else if (timeRange === 'month') {
-          const y = now.getFullYear()
-          const m = String(now.getMonth() + 1).padStart(2, '0')
-          filterStart = `${y}-${m}-01`
-          const lastDay = new Date(y, now.getMonth() + 1, 0)
-          filterEnd = lastDay.toLocaleDateString('en-CA')
-        } else if (timeRange === 'custom' && startDate && endDate) {
-          filterStart = startDate
-          filterEnd = endDate
-        }
-      }
-
-      // Fetch master analytics data (memuat seluruh data agar perbandingan historis & prompt studio akurat)
       const [dbStruk, dbCw, dbCafe, dbCf, dbStok, dbExp] = await Promise.all([
-        fetchAllRows('struk', '*', null, null, null, targetTenantId),
-        fetchAllRows('carwash', '*', null, null, null, targetTenantId),
-        fetchCafeRows(null, null, targetTenantId),
-        fetchAllRows('cashflow', '*', null, null, null, targetTenantId),
+        fetchAllRows('struk', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId),
+        fetchAllRows('carwash', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId),
+        fetchCafeRows(fetchWindow.start, fetchWindow.end, targetTenantId),
+        fetchAllRows('cashflow', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId),
         fetchAllRows('stok_barang', '*', null, null, null, targetTenantId),
-        fetchAllRows('pengeluaran', '*', null, null, null, targetTenantId)
+        fetchAllRows('pengeluaran', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId)
       ])
 
-      let balQuery = supabase.from('v_pocket_balances').select('*')
-      if (targetTenantId) balQuery = balQuery.eq('tenant_id', targetTenantId)
+      let mergedStruk = dbStruk || []
+      let mergedCw = dbCw || []
+      let mergedCafe = dbCafe || []
+
+      // Jika user memilih rentang custom historis yang tidak mencakup hari ini,
+      // muat data 1 hari (hari ini) secara terpisah agar Laporan Hari Ini tetap akurat.
+      if (fetchWindow.needsTodayRecap && fetchWindow.today) {
+        const [todayStruk, todayCw, todayCafe] = await Promise.all([
+          fetchAllRows('struk', '*', 'tanggal', fetchWindow.today, fetchWindow.today, targetTenantId, 5),
+          fetchAllRows('carwash', '*', 'tanggal', fetchWindow.today, fetchWindow.today, targetTenantId, 5),
+          fetchCafeRows(fetchWindow.today, fetchWindow.today, targetTenantId, 5)
+        ])
+        mergedStruk = mergeUniqueRowsByKey(mergedStruk, todayStruk, r => r?.id_struk)
+        mergedCw = mergeUniqueRowsByKey(
+          mergedCw,
+          todayCw,
+          r => r?.id || (r?.id_struk ? `${r.id_struk}-${r.plat || ''}-${r.created_at || ''}` : null)
+        )
+        mergedCafe = mergeUniqueRowsByKey(
+          mergedCafe,
+          todayCafe,
+          r => r?.id || (r?.id_struk ? `${r.id_struk}-${r.nama_menu || ''}-${r.qty || ''}` : null)
+        )
+      }
+
+      const balQuery = applyTenantFilter(supabase.from('v_pocket_balances').select('*'), targetTenantId)
       let { data: dbBal, error: balErr } = await balQuery
       if (balErr || !Array.isArray(dbBal)) {
-        let fbQuery = supabase.from('pos_balances').select('*')
-        if (targetTenantId) fbQuery = fbQuery.eq('tenant_id', targetTenantId)
+        const fbQuery = applyTenantFilter(supabase.from('pos_balances').select('*'), targetTenantId)
         const fbRes = await fbQuery
         dbBal = fbRes.data
         balErr = fbRes.error
@@ -225,9 +253,9 @@ const Dashboard = () => {
           return { ...item, balance: liveBal, current_balance: liveBal }
         })
 
-      setStrukList(dbStruk || [])
-      setCarwashList(dbCw || [])
-      setCafeList(dbCafe || [])
+      setStrukList(mergedStruk)
+      setCarwashList(mergedCw)
+      setCafeList(mergedCafe)
       setCashflowLogs(dbCf || [])
       setStokList(dbStok || [])
       setPengeluaranList(dbExp || [])

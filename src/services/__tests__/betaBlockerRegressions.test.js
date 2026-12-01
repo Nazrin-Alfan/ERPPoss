@@ -470,4 +470,37 @@ describe('Public Beta Blocker Regression Suite (TDD)', () => {
     expect(wizardSrc).not.toContain('createCleanTenantPayload')
     expect(wizardSrc).not.toContain(".from('tenants').insert(")
   })
+
+  it('TC_BB_12: wraps Supabase PostgrestFilterBuilder (thenable without .catch) in Promise.resolve before calling .catch', async () => {
+    const posSrc = fs.readFileSync(path.join(ROOT, 'src/pages/pos/HybridPOSPage.jsx'), 'utf8')
+    const fetchCashBlock = posSrc.slice(
+      posSrc.indexOf('const fetchCashierCash'),
+      posSrc.indexOf('const fetchTodayTransactions')
+    )
+    expect(fetchCashBlock).toMatch(/Promise\.resolve\(\s*supabase\s*\.rpc\('fn_get_cashier_shift_preview',[\s\S]*?\)\s*\)\.catch\(/)
+    expect(fetchCashBlock).not.toMatch(/supabase\s*\.rpc\(\s*'fn_get_cashier_shift_preview'\s*,\s*\{[^}]*\}\s*\)\s*\.catch\(/)
+
+    const wizardSrc = fs.readFileSync(path.join(ROOT, 'src/components/auth/OnboardingWizardModal.jsx'), 'utf8')
+    const receiptRpcMatches = wizardSrc.match(/Promise\.resolve\(\s*supabase\.rpc\('fn_update_tenant_receipt_config',[\s\S]*?\)\s*\)\.catch\(/g) || []
+    expect(receiptRpcMatches.length).toBe(2)
+    expect(wizardSrc).not.toMatch(/supabase\.rpc\(\s*'fn_update_tenant_receipt_config'\s*,\s*\{[^}]*\}\s*\)\s*\.catch\(/)
+
+    const apiSrc = fs.readFileSync(path.join(ROOT, 'src/services/apiAdapter.js'), 'utf8')
+    expect(apiSrc).toMatch(/Promise\.resolve\(\s*supabase\.from\('crm_loyalty_logs'\)\.delete\(\)\.eq\('id',\s*redeemedLogId\)\s*\)\.catch\(/)
+
+    // Runtime verification with a PostgrestFilterBuilder-like thenable (no .catch method)
+    const thenableSuccess = {
+      then: (resolve) => resolve({ data: { exchange_cash_out: 25000 } }),
+    }
+    expect(typeof thenableSuccess.catch).toBe('undefined')
+    const okRes = await Promise.resolve(thenableSuccess).catch(() => ({ data: null }))
+    expect(okRes).toEqual({ data: { exchange_cash_out: 25000 } })
+
+    const thenableReject = {
+      then: (_, reject) => reject(new Error('rpc fail')),
+    }
+    expect(typeof thenableReject.catch).toBe('undefined')
+    const failRes = await Promise.resolve(thenableReject).catch(() => ({ data: null }))
+    expect(failRes).toEqual({ data: null })
+  })
 })

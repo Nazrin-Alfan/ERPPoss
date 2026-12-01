@@ -230,10 +230,12 @@ export default function OnboardingWizardModal({
         }
         const savedCfg = saveReceiptConfig(nextReceiptPatch)
         if (typeof supabase.rpc === 'function') {
-          await supabase.rpc('fn_update_tenant_receipt_config', {
-            p_tenant_id: existingTenant.id,
-            p_config: savedCfg,
-          }).catch(() => {})
+          await Promise.resolve(
+            supabase.rpc('fn_update_tenant_receipt_config', {
+              p_tenant_id: existingTenant.id,
+              p_config: savedCfg,
+            })
+          ).catch(() => {})
         }
 
         if (onCompleted) {
@@ -289,10 +291,12 @@ export default function OnboardingWizardModal({
         paperWidth: printerWidth,
       })
       if (createdTenant?.id && typeof supabase.rpc === 'function') {
-        await supabase.rpc('fn_update_tenant_receipt_config', {
-          p_tenant_id: createdTenant.id,
-          p_config: savedNewOutletCfg,
-        }).catch(() => {})
+        await Promise.resolve(
+          supabase.rpc('fn_update_tenant_receipt_config', {
+            p_tenant_id: createdTenant.id,
+            p_config: savedNewOutletCfg,
+          })
+        ).catch(() => {})
       }
 
       if (onCompleted) {

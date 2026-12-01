@@ -96,6 +96,7 @@ import { validatePosExpenseForm, formatPosExpensePayload } from '../../utils/fin
 import { DEFAULT_MASTER_DATA } from '../../constants/masterDataDefaults'
 import { getCategoriesForPOS } from '../../utils/posCategoryHelpers'
 import { isCategoryMatch } from '../../utils/categoryMatchingHelpers'
+import { applyTenantFilter } from '../../utils/tenantQueryHelpers'
 
 const getMenuPhoto = (menuName) => {
   const name = String(menuName).toLowerCase()
@@ -505,18 +506,21 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   const loadMasterData = async () => {
     try {
       const results = await Promise.allSettled([
-        supabase.from('kasir').select('*').eq('is_active', true),
-        supabase.from('metode_bayar').select('*').eq('is_active', true),
-        supabase.from('daftar_harga_menu').select('*'),
-        supabase.from('resep').select('*'),
-        supabase.from('diskon').select('*').order('created_at', { ascending: false }),
-        supabase.from('carwash_packages').select('*').order('sort_order', { ascending: true }),
+        applyTenantFilter(supabase.from('kasir').select('*').eq('is_active', true), effectiveTenantId),
+        applyTenantFilter(supabase.from('metode_bayar').select('*').eq('is_active', true), effectiveTenantId),
+        applyTenantFilter(supabase.from('daftar_harga_menu').select('*'), effectiveTenantId),
+        applyTenantFilter(supabase.from('resep').select('*'), effectiveTenantId),
+        applyTenantFilter(supabase.from('diskon').select('*').order('created_at', { ascending: false }), effectiveTenantId),
+        applyTenantFilter(supabase.from('carwash_packages').select('*').order('sort_order', { ascending: true }), effectiveTenantId),
         (async () => {
           if (typeof supabase.rpc === 'function') {
             const { data, error } = await supabase.rpc('fn_get_active_carwash_crew')
             if (!error && data && data.length > 0) return { data }
           }
-          return supabase.from('karyawan_cuci').select('id, nama, is_active').eq('is_active', true)
+          return applyTenantFilter(
+            supabase.from('karyawan_cuci').select('id, nama, is_active').eq('is_active', true),
+            effectiveTenantId
+          )
         })()
       ])
 
@@ -575,9 +579,15 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
               const { data, error } = await supabase.rpc('fn_get_active_carwash_crew')
               if (!error && data && data.length > 0) return { data }
             }
-            return supabase.from('karyawan_cuci').select('id, nama, is_active').order('nama', { ascending: true })
+            return applyTenantFilter(
+              supabase.from('karyawan_cuci').select('id, nama, is_active').order('nama', { ascending: true }),
+              effectiveTenantId
+            )
           })(),
-          supabase.from('karyawan_kantor').select('id, nama, is_active').order('nama', { ascending: true })
+          applyTenantFilter(
+            supabase.from('karyawan_kantor').select('id, nama, is_active').order('nama', { ascending: true }),
+            effectiveTenantId
+          )
         ])
 
         const cuciRows = (resCuci.status === 'fulfilled' && resCuci.value.data)
@@ -648,29 +658,38 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
       const strukCols = 'id_struk, total_tagihan, metode_bayar, nominal_cash, nominal_qris, waktu_dibayar, tanggal, status_bayar'
 
       const [resByDate, resBySettled, resExp, resPreview] = await Promise.all([
-        supabase
-          .from('struk')
-          .select(strukCols)
-          .eq('status_bayar', 'Selesai')
-          .eq('tanggal', todayDate),
-        supabase
-          .from('struk')
-          .select(strukCols)
-          .eq('status_bayar', 'Selesai')
-          .gte('waktu_dibayar', dayStartIso)
-          .lte('waktu_dibayar', dayEndIso),
-        supabase
-          .from('pengeluaran')
-          .select('nominal')
-          .eq('tanggal', todayDate),
+        applyTenantFilter(
+          supabase
+            .from('struk')
+            .select(strukCols)
+            .eq('status_bayar', 'Selesai')
+            .eq('tanggal', todayDate),
+          effectiveTenantId
+        ),
+        applyTenantFilter(
+          supabase
+            .from('struk')
+            .select(strukCols)
+            .eq('status_bayar', 'Selesai')
+            .gte('waktu_dibayar', dayStartIso)
+            .lte('waktu_dibayar', dayEndIso),
+          effectiveTenantId
+        ),
+        applyTenantFilter(
+          supabase
+            .from('pengeluaran')
+            .select('nominal')
+            .eq('tanggal', todayDate),
+          effectiveTenantId
+        ),
         typeof supabase.rpc === 'function' && effectiveTenantId
-          ? supabase
-              .rpc('fn_get_cashier_shift_preview', {
+          ? Promise.resolve(
+              supabase.rpc('fn_get_cashier_shift_preview', {
                 p_tenant_id: effectiveTenantId,
                 p_branch_id: profile?.branch_id || null,
                 p_tanggal: todayDate
               })
-              .catch(() => ({ data: null }))
+            ).catch(() => ({ data: null }))
           : Promise.resolve({ data: null })
       ])
 
@@ -723,19 +742,25 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
         `
 
       const [resByDate, resBySettled] = await Promise.all([
-        supabase
-          .from('struk')
-          .select(historyCols)
-          .eq('tanggal', targetDate)
-          .order('tanggal', { ascending: false })
-          .order('jam', { ascending: false }),
-        supabase
-          .from('struk')
-          .select(historyCols)
-          .gte('waktu_dibayar', dayStartIso)
-          .lte('waktu_dibayar', dayEndIso)
-          .order('tanggal', { ascending: false })
-          .order('jam', { ascending: false })
+        applyTenantFilter(
+          supabase
+            .from('struk')
+            .select(historyCols)
+            .eq('tanggal', targetDate)
+            .order('tanggal', { ascending: false })
+            .order('jam', { ascending: false }),
+          effectiveTenantId
+        ),
+        applyTenantFilter(
+          supabase
+            .from('struk')
+            .select(historyCols)
+            .gte('waktu_dibayar', dayStartIso)
+            .lte('waktu_dibayar', dayEndIso)
+            .order('tanggal', { ascending: false })
+            .order('jam', { ascending: false }),
+          effectiveTenantId
+        )
       ])
 
       if (resByDate.error) throw resByDate.error
@@ -766,7 +791,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
   useEffect(() => {
     fetchTodayTransactions(historyDate)
-  }, [historyDate])
+  }, [historyDate, effectiveTenantId])
 
   const filteredPendingBills = useMemo(() => {
     if (!pendingSearchQuery.trim()) return pendingBills
@@ -826,10 +851,13 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
       }
 
       if (!rawData) {
-        const { data, error } = await supabase
-          .from('stok_barang')
-          .select('*')
-          .order('nama_produk', { ascending: true })
+        const { data, error } = await applyTenantFilter(
+          supabase
+            .from('stok_barang')
+            .select('*')
+            .order('nama_produk', { ascending: true }),
+          effectiveTenantId
+        )
 
         if (error) throw error
         rawData = data
@@ -880,32 +908,41 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     } else if (activeTab === 'expense') {
       fetchTodayExpenses()
     }
-  }, [activeTab])
+  }, [activeTab, effectiveTenantId])
 
   const fetchTodayExpenses = async () => {
     try {
       const todayDate = new Date().toLocaleDateString('en-CA') // YYYY-MM-DD
-      const { data, error } = await supabase
-        .from('pengeluaran')
-        .select('*')
-        .eq('tanggal', todayDate)
-        .order('jam', { ascending: false })
+      const { data, error } = await applyTenantFilter(
+        supabase
+          .from('pengeluaran')
+          .select('*')
+          .eq('tanggal', todayDate)
+          .order('jam', { ascending: false }),
+        effectiveTenantId
+      )
 
       if (error) throw error
       setTodayExpenses(data || [])
 
       // Fetch kategori yang diizinkan untuk kasir & seluruh master categories serta staf aktif
       const [resAllowed, resAll, resCuci, resKantor] = await Promise.allSettled([
-        supabase.from('master_categories').select('*').eq('boleh_kasir', true),
-        supabase.from('master_categories').select('*').eq('is_active', true),
+        applyTenantFilter(supabase.from('master_categories').select('*').eq('boleh_kasir', true), effectiveTenantId),
+        applyTenantFilter(supabase.from('master_categories').select('*').eq('is_active', true), effectiveTenantId),
         (async () => {
           if (typeof supabase.rpc === 'function') {
             const { data, error } = await supabase.rpc('fn_get_active_carwash_crew')
             if (!error && data && data.length > 0) return { data }
           }
-          return supabase.from('karyawan_cuci').select('id, nama, is_active').order('nama', { ascending: true })
+          return applyTenantFilter(
+            supabase.from('karyawan_cuci').select('id, nama, is_active').order('nama', { ascending: true }),
+            effectiveTenantId
+          )
         })(),
-        supabase.from('karyawan_kantor').select('id, nama, is_active').order('nama', { ascending: true })
+        applyTenantFilter(
+          supabase.from('karyawan_kantor').select('id, nama, is_active').order('nama', { ascending: true }),
+          effectiveTenantId
+        )
       ])
 
       if (resAllowed.status === 'fulfilled' && resAllowed.value.data) {
@@ -982,10 +1019,13 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
         }
 
         const expFilterCol = isUuid(editingExpenseId) ? 'id' : 'id_pengeluaran'
-        const { error: updErr } = await supabase
-          .from('pengeluaran')
-          .update(updatePayload)
-          .eq(expFilterCol, editingExpenseId)
+        const { error: updErr } = await applyTenantFilter(
+          supabase
+            .from('pengeluaran')
+            .update(updatePayload)
+            .eq(expFilterCol, editingExpenseId),
+          effectiveTenantId
+        )
 
         if (updErr) throw updErr
         setEditingExpenseId(null)
@@ -1115,19 +1155,24 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     setSuccess(false)
     try {
       // 1. Ambil data Cafe items
-      const { data: dbCafe, error: cafeErr } = await supabase
-        .from('cafe')
-        .select('*')
-        .eq('id_struk', struk.id_struk)
+      const { data: dbCafe, error: cafeErr } = await applyTenantFilter(
+        supabase
+          .from('cafe')
+          .select('*')
+          .eq('id_struk', struk.id_struk),
+        effectiveTenantId
+      )
 
       if (cafeErr) throw cafeErr
 
       // 2. Ambil data Carwash item
-      const { data: dbCw, error: cwErr } = await supabase
-        .from('carwash')
-        .select('*')
-        .eq('id_struk', struk.id_struk)
-        .maybeSingle()
+      const { data: dbCw, error: cwErr } = await applyTenantFilter(
+        supabase
+          .from('carwash')
+          .select('*')
+          .eq('id_struk', struk.id_struk),
+        effectiveTenantId
+      ).maybeSingle()
 
       if (cwErr) throw cwErr
 
@@ -1263,10 +1308,13 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     try {
       const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val)
       const expFilterCol = isUuid(idExp) ? 'id' : 'id_pengeluaran'
-      const { error: delErr } = await supabase
-        .from('pengeluaran')
-        .delete()
-        .eq(expFilterCol, idExp)
+      const { error: delErr } = await applyTenantFilter(
+        supabase
+          .from('pengeluaran')
+          .delete()
+          .eq(expFilterCol, idExp),
+        effectiveTenantId
+      )
 
       if (delErr) throw delErr
 
@@ -1395,10 +1443,13 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   const handleOpenCrewCommissionModal = async () => {
     try {
       const todayDate = new Date().toLocaleDateString('en-CA')
-      const { data: cwRows } = await supabase
-        .from('carwash')
-        .select('anggota_1, anggota_2, gaji_anggota, gaji_pencuci, status')
-        .eq('tanggal', todayDate)
+      const { data: cwRows } = await applyTenantFilter(
+        supabase
+          .from('carwash')
+          .select('anggota_1, anggota_2, gaji_anggota, gaji_pencuci, status')
+          .eq('tanggal', todayDate),
+        effectiveTenantId
+      )
 
       const map = new Map()
       const addCrew = (rawName, wage) => {
@@ -1602,12 +1653,15 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     const delayDebounceFn = setTimeout(async () => {
       try {
         const cleanPlat = plat.replace(/\s+/g, '').toUpperCase();
-        const { data, error } = await supabase
-          .from('carwash')
-          .select('model, no_telepon, ukuran, variant, paket')
-          .eq('plat', cleanPlat)
-          .order('created_at', { ascending: false })
-          .limit(1);
+        const { data, error } = await applyTenantFilter(
+          supabase
+            .from('carwash')
+            .select('model, no_telepon, ukuran, variant, paket')
+            .eq('plat', cleanPlat)
+            .order('created_at', { ascending: false })
+            .limit(1),
+          effectiveTenantId
+        );
 
         if (data && data.length > 0) {
           const latest = data[0];
@@ -1626,7 +1680,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     }, 600); // 600ms debounce
 
     return () => clearTimeout(delayDebounceFn);
-  }, [carwashForm.platNomor]);
+  }, [carwashForm.platNomor, effectiveTenantId]);
 
   // Update Harga Carwash otomatis berdasarkan master paket cuci & skema komisi
   useEffect(() => {

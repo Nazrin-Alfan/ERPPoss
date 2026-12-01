@@ -506,7 +506,9 @@ export const api = {
         } catch (err) {
           // Roll back local loyalty redemption if checkout fails before completion
           if (redeemedLogId) {
-            await supabase.from('crm_loyalty_logs').delete().eq('id', redeemedLogId).catch(() => {})
+            await Promise.resolve(
+              supabase.from('crm_loyalty_logs').delete().eq('id', redeemedLogId)
+            ).catch(() => {})
           }
           throw err
         }
