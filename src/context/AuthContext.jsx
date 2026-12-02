@@ -53,6 +53,7 @@ export const AuthProvider = ({ children }) => {
   userRef.current = user
   const activeTenantRef = useRef(activeTenant)
   activeTenantRef.current = activeTenant
+  const switchSeqRef = useRef(0)
 
   // Synchronize runtime actor context with local engine (no-op in Cloud mode) for RBAC & multi-tenant containment
   useEffect(() => {
@@ -246,6 +247,33 @@ export const AuthProvider = ({ children }) => {
       }
 
       if (resolvedTenant) {
+        if (
+          api.isCloud &&
+          resolvedTenant.id &&
+          resolvedTenant.id !== prof?.tenant_id &&
+          (role === ROLES.OWNER || role === ROLES.SUPER_ADMIN) &&
+          typeof supabase.rpc === 'function'
+        ) {
+          try {
+            const { data: syncRes, error: syncErr } = await supabase.rpc('fn_switch_active_tenant', {
+              p_tenant_id: resolvedTenant.id
+            })
+            if (syncErr) {
+              console.warn('Gagal menyinkronkan tenant tersimpan ke server, fallback ke tenant profil:', syncErr)
+              resolvedTenant = normalizedTenants.find(t => t.id === userTenantId) || resolvedTenant
+            } else if (syncRes?.branch_id || syncRes?.tenant_id) {
+              const syncedTenantId = resolvedTenant.id
+              setProfile(prev => prev ? {
+                ...prev,
+                tenant_id: syncedTenantId,
+                branch_id: syncRes.branch_id || prev.branch_id
+              } : prev)
+            }
+          } catch (err) {
+            console.warn('Error syncing saved tenant on bootstrap:', err)
+          }
+        }
+
         setActiveTenant(resolvedTenant)
         localStorage.setItem(ACTIVE_TENANT_STORAGE_KEY, resolvedTenant.id)
         supabase?.setActiveTenantId?.(resolvedTenant.id)
@@ -392,6 +420,7 @@ export const AuthProvider = ({ children }) => {
 
   // Fungsi ganti tenant aktif (Hanya untuk Owner & Super Admin)
   const switchTenant = useCallback(async (tenantId) => {
+    const seq = ++switchSeqRef.current
     let targetTenant = userTenants.find(t => t.id === tenantId)
 
     // Jika Super Admin berpindah ke tenant yang baru saja dibuat di mode sandbox lokal
@@ -437,6 +466,8 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
+    if (seq !== switchSeqRef.current) return false
+
     setActiveTenant(targetTenant)
     localStorage.setItem(ACTIVE_TENANT_STORAGE_KEY, targetTenant.id)
     supabase?.setActiveTenantId?.(targetTenant.id)
@@ -444,6 +475,7 @@ export const AuthProvider = ({ children }) => {
       saveReceiptConfig(targetTenant.receipt_config)
     }
     await loadTenantLicense(targetTenant.id, profile)
+    if (seq !== switchSeqRef.current) return false
 
     // Trigger event ke seluruh aplikasi
     if (typeof window !== 'undefined') {

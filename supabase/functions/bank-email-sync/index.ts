@@ -6,6 +6,15 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 
+function timingSafeEqualStr(a: string, b: string): boolean {
+  if (!a || !b || a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  }
+  return diff === 0
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -20,6 +29,12 @@ Deno.serve(async (req: Request) => {
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') || ''
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || ''
+    if (!supabaseUrl || !serviceRoleKey) {
+      return new Response(JSON.stringify({ error: 'Server configuration missing.' }), {
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
     const supabase = createClient(supabaseUrl, serviceRoleKey)
 
     const body = await req.json()
@@ -27,7 +42,7 @@ Deno.serve(async (req: Request) => {
       connection_id,
       provider_message_id,
       sender_email,
-      sender_verified = true,
+      sender_verified,
       subject = '',
       received_at = new Date().toISOString(),
       payload,
@@ -40,27 +55,31 @@ Deno.serve(async (req: Request) => {
       )
     }
 
-    // Verify webhook secret from private table bank_email_connection_secrets when called by external forwarder
-    const webhookSecret = req.headers.get('x-erpposs-webhook-secret')
-    if (webhookSecret) {
-      const { data: secRow } = await supabase
-        .from('bank_email_connection_secrets')
-        .select('inbound_webhook_secret')
-        .eq('connection_id', connection_id)
-        .maybeSingle()
-      if (!secRow || secRow.inbound_webhook_secret !== webhookSecret) {
-        return new Response(JSON.stringify({ error: 'Invalid inbound webhook secret' }), {
-          status: 401,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        })
-      }
+    const webhookSecret = (req.headers.get('x-erpposs-webhook-secret') || '').trim()
+    if (!webhookSecret) {
+      return new Response(
+        JSON.stringify({ error: 'UNAUTHORIZED: Header x-erpposs-webhook-secret wajib disertakan.' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
+    const { data: secRow, error: secErr } = await supabase
+      .from('bank_email_connection_secrets')
+      .select('inbound_webhook_secret')
+      .eq('connection_id', connection_id)
+      .maybeSingle()
+    if (secErr || !secRow?.inbound_webhook_secret || !timingSafeEqualStr(secRow.inbound_webhook_secret, webhookSecret)) {
+      return new Response(JSON.stringify({ error: 'Invalid inbound webhook secret' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
 
     const { data, error } = await supabase.rpc('fn_ingest_mandiri_normalized_tx', {
       p_connection_id: connection_id,
       p_provider_message_id: provider_message_id,
       p_sender_email: sender_email || 'noreply.livin@bankmandiri.co.id',
-      p_sender_verified: Boolean(sender_verified),
+      p_sender_verified: sender_verified === true,
       p_subject: subject,
       p_received_at: received_at,
       p_payload: payload,

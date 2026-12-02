@@ -218,6 +218,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     }
   }, [features.isCarwashOnly, features.isCafeOnly])
   const [loading, setLoading] = useState(false)
+  const checkoutInFlightRef = useRef(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
 
@@ -540,6 +541,8 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
           tarif: p.tarif_matrix || p.tarif
         }))
         setCarwashPackages(normalized)
+      } else if (results[5].status === 'fulfilled' && !dbPackages.error && Array.isArray(dbPackages.data)) {
+        setCarwashPackages([])
       }
       if (dbKaryawan.data && dbKaryawan.data.length > 0) {
         const crewRows = dbKaryawan.data
@@ -550,6 +553,11 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
         setStaffDirectory(crewRows)
         setAnggotaOptions(names)
         setStaffOptions(names)
+      } else if (results[6].status === 'fulfilled' && !dbKaryawan.error && Array.isArray(dbKaryawan.data)) {
+        setCarwashCrewDirectory([])
+        setStaffDirectory([])
+        setAnggotaOptions([])
+        setStaffOptions([])
       }
 
       const defaultCashiers = dbCashiers.data && dbCashiers.data.length > 0 ? dbCashiers.data : null
@@ -567,9 +575,21 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
         }
         setPaymentMethods(defaultPayments)
       }
-      if (defaultMenus) setMenuItems(defaultMenus)
-      if (defaultResep) setResepList(defaultResep)
-      if (defaultDiskon) setDiscounts(defaultDiskon)
+      if (defaultMenus) {
+        setMenuItems(defaultMenus)
+      } else if (results[2].status === 'fulfilled' && !dbMenu.error && Array.isArray(dbMenu.data)) {
+        setMenuItems([])
+      }
+      if (defaultResep) {
+        setResepList(defaultResep)
+      } else if (results[3].status === 'fulfilled' && !dbResep.error && Array.isArray(dbResep.data)) {
+        setResepList([])
+      }
+      if (defaultDiskon) {
+        setDiscounts(defaultDiskon)
+      } else if (results[4].status === 'fulfilled' && !dbDiskon.error && Array.isArray(dbDiskon.data)) {
+        setDiscounts([])
+      }
 
       // Fetch dynamic washing employees from karyawan_cuci & karyawan_kantor
       try {
@@ -1641,6 +1661,18 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
   useEffect(() => {
     setCart([])
+    setHasCarwash(false)
+    setEditingStrukId(null)
+    setSettlingBill(null)
+    setSelectedDiskonCarwash(null)
+    setSelectedDiskonCafe(null)
+    setClaimedLoyaltyReward({ isClaimed: false, title: '', type: '' })
+    setUangDiterima('')
+    setSplitCashAmount('')
+    setSplitQrisAmount('')
+    setPendingBills([])
+    setTodayTransactions([])
+    setTodayExpenses([])
     loadMasterData()
     checkTodayStartingCapital()
   }, [effectiveTenantId])
@@ -1748,6 +1780,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
 
   // Checkout Handler
   const handleCheckout = async () => {
+    if (checkoutInFlightRef.current) return
     if (!selectedCashier) return setError('Pilih kasir terlebih dahulu.')
     if (paymentStatus === 'Selesai' && !selectedPayment) return setError('Pilih metode pembayaran.')
     if (cart.length === 0 && !effectiveHasCarwash) return setError('Keranjang belanja kosong.')
@@ -1781,6 +1814,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
       }
     }
 
+    checkoutInFlightRef.current = true
     setLoading(true)
     setError('')
     setSuccess(false)
@@ -1801,6 +1835,11 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
         if (paymentUpper === 'SPLIT') {
           nCash = parseFloat(splitCashAmount || 0)
           nQris = parseFloat(splitQrisAmount || 0)
+          if (nCash < 0 || nQris < 0 || Number.isNaN(nCash) || Number.isNaN(nQris)) {
+            setError('Gagal Checkout: Nominal pembayaran SPLIT tidak boleh negatif.')
+            setLoading(false)
+            return
+          }
           if (Math.abs((nCash + nQris) - grandTotal) > 0.01) {
             setError(`Gagal Checkout: Jumlah bayar Tunai (${formatRupiah(nCash)}) + QRIS (${formatRupiah(nQris)}) tidak sama dengan Total Tagihan (${formatRupiah(grandTotal)}).`)
             setLoading(false)
@@ -1826,7 +1865,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
         nominal_qris: isSettledNow ? nQris : 0,
         bayar: isSettledNow ? (nCash + nQris) : 0,
         nominal_bayar: isSettledNow ? (nCash + nQris) : 0,
-        uang_diterima: isSettledNow ? (uangDiterima ? parseFloat(uangDiterima) : (nCash + nQris)) : 0,
+        uang_diterima: isSettledNow ? (uangDiterima ? parseFloat(uangDiterima) : (paymentUpper === 'SPLIT' ? nCash : (nCash + nQris))) : 0,
         kembalian: isSettledNow && !isNaN(kembalian) ? Math.max(0, kembalian) : 0,
         status_bayar: paymentStatus,
         kasir: selectedCashier.toUpperCase(),
@@ -1920,7 +1959,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
       // 4. Eksekusi Checkout Atomik Server-Side
       await posService.executeCheckout({
         tenantId: effectiveTenantId,
-        branchId: null,
+        branchId: profile?.branch_id || null,
         strukPayload,
         cafeItems,
         carwashPayload
@@ -1933,7 +1972,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
             await upsertCRMCustomerProfile(supabase, {
               tenant_id: effectiveTenantId,
               plat: cleanPlat,
-              nama_pelanggan: cleanPlat,
+              nama_pelanggan: '',
               no_whatsapp: carwashForm.noTelepon || '',
               model_kendaraan: carwashForm.model || '',
               catatan_khusus: carwashForm.catatan_kendaraan || ''
@@ -1954,7 +1993,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
         metode_bayar: effectivePayment,
         nominal_cash: nCash,
         nominal_qris: nQris,
-        diskon_carwash: diskonCarwashNominal,
+        diskon_carwash: totalDiskonCarwash,
         diskon_cafe: diskonCafeNominal,
         total_tagihan: grandTotal,
         uang_diterima: parseFloat(uangDiterima) || nCash || grandTotal,
@@ -2021,6 +2060,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
       console.error('Checkout error:', err)
       setError(err.message || 'Terjadi kesalahan saat memproses transaksi.')
     } finally {
+      checkoutInFlightRef.current = false
       setLoading(false)
     }
   }
@@ -2265,6 +2305,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                   onChange={(e) => {
                     const val = e.target.value.toUpperCase()
                     setCarwashForm(prev => ({ ...prev, platNomor: val }))
+                    if (claimedLoyaltyReward.isClaimed) {
+                      setClaimedLoyaltyReward({ isClaimed: false, title: '', type: '' })
+                    }
                     if (val.trim()) setCarwashAddError('')
                   }}
                   className={`w-full min-h-[44px] px-4 py-2 bg-subsurface border rounded-xl text-foreground placeholder:text-muted-dark focus:outline-none text-base sm:text-sm uppercase font-mono tracking-widest font-bold ${

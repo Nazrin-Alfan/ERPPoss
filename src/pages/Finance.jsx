@@ -60,6 +60,7 @@ import {
   generateCSVString,
   downloadCSV,
   isPindahSaldo,
+  isNonOperatingCashflow,
   normalizeCategory,
   normalizeJenis,
   getLockedCategoriesForJenis,
@@ -734,6 +735,9 @@ const Finance = () => {
           if (orderCol) {
             query = query.order(orderCol, { ascending: false })
           }
+          if (typeof query.order === 'function') {
+            query = query.order('id', { ascending: true })
+          }
           const { data, error } = await query.range(from, from + step - 1)
           if (error) throw error
           if (!data || data.length === 0) break
@@ -797,7 +801,7 @@ const Finance = () => {
       ] = await Promise.all([
         fetchAllData('cashflow', '*', 'tanggal'),
         fetchAllData('carwash', '*', 'tanggal'),
-        fetchAllData('cafe', '*, struk(tanggal, jam, kasir, metode_bayar, status_bayar)').catch(() => fetchAllData('cafe', '*', 'tanggal')),
+        fetchAllData('cafe', '*, struk(tanggal, jam, kasir, metode_bayar, status_bayar)', 'tanggal').catch(() => fetchAllData('cafe', '*', 'tanggal')),
         fetchAllData('pengeluaran', '*', 'tanggal'),
         mcQuery,
         sbQuery,
@@ -980,7 +984,7 @@ const Finance = () => {
     let inc = 0
     let exp = 0
     cashflowList.forEach(item => {
-      if (!isPindahSaldo(item)) {
+      if (!isNonOperatingCashflow(item)) {
         inc += parseFloat(item.pemasukan || 0)
         exp += parseFloat(item.pengeluaran || 0)
       }
@@ -1065,9 +1069,9 @@ const Finance = () => {
     filteredCashflow.forEach(item => {
       const p = parseFloat(item.pemasukan || 0)
       const k = parseFloat(item.pengeluaran || 0)
-      const isPindah = isPindahSaldo(item)
+      const isPindah = isNonOperatingCashflow(item)
 
-      // Pemasukan & Pengeluaran murni di luar Pindah Saldo / Mutasi Rekening
+      // Pemasukan & Pengeluaran murni di luar Pindah Saldo / Mutasi Rekening / Prive / Void
       if (!isPindah) {
         inc += p
         exp += k
@@ -1212,6 +1216,10 @@ const Finance = () => {
     const countMap = {}
 
     filteredCafe.forEach(item => {
+      const st = String(item.status || '').trim().toLowerCase()
+      const parentSt = String(item.struk?.status_bayar || '').trim().toLowerCase()
+      if (st === 'batal' || st === 'cancelled' || st === 'pending') return
+      if (parentSt === 'batal' || parentSt === 'cancelled' || parentSt === 'pending') return
       const qty = parseFloat(item.qty || item.jumlah || 1)
       const tot = parseFloat(item.subtotal || item.total_harga || (qty * (parseFloat(item.harga_satuan) || 0)))
       totalItems += qty
@@ -1247,7 +1255,7 @@ const Finance = () => {
   const filteredExpenses = useMemo(() => {
     const list = expensesList.filter(item => {
       if (!isDateInRange(item.tanggal)) return false
-      if (isPindahSaldo(item)) return false
+      if (isNonOperatingCashflow(item)) return false
 
       if (filterExpenseJenis !== 'all' && String(item.jenis || '').toLowerCase() !== filterExpenseJenis.toLowerCase()) return false
       if (filterExpenseCategory !== 'all' && String(item.kategori || '').toLowerCase() !== filterExpenseCategory.toLowerCase()) return false
@@ -1686,6 +1694,7 @@ const Finance = () => {
     setSuccess('')
     setSubmitting(true)
     try {
+      const targetTenantId = activeTenant?.id || profile?.tenant_id
       if (editForm.table === 'cashflow') {
         const validation = validateEditCashflowForm({
           keterangan_transaksi: editForm.keterangan,
@@ -1694,7 +1703,7 @@ const Finance = () => {
         })
         if (!validation.isValid) throw new Error(validation.error)
 
-        const { error: updErr } = await supabase
+        let upd = supabase
           .from('cashflow')
           .update({
             tanggal: editForm.tanggal,
@@ -1706,45 +1715,42 @@ const Finance = () => {
             pengeluaran: parseFloat(editForm.pengeluaran) || 0
           })
           .eq(isUuid(editForm.id) ? 'id' : 'id_cashflow', editForm.id)
+        if (targetTenantId && typeof upd.eq === 'function') upd = upd.eq('tenant_id', targetTenantId)
+        const { error: updErr } = await upd
         if (updErr) throw updErr
       } else if (editForm.table === 'carwash') {
-        const { error: updErr } = await supabase
+        let upd = supabase
           .from('carwash')
           .update({
             tanggal: editForm.tanggal,
             jam: editForm.jam,
             plat: editForm.plat_nomor,
-            plat_nomor: editForm.plat_nomor,
             model: editForm.model,
             paket: editForm.layanan,
-            layanan: editForm.layanan,
             harga: parseFloat(editForm.harga) || 0,
-            diskon: parseFloat(editForm.diskon) || 0,
-            metode_bayar: editForm.metode_bayar,
             status: editForm.status
           })
           .eq('id', editForm.id)
+        if (targetTenantId && typeof upd.eq === 'function') upd = upd.eq('tenant_id', targetTenantId)
+        const { error: updErr } = await upd
         if (updErr) throw updErr
       } else if (editForm.table === 'cafe') {
         const qtyVal = parseFloat(editForm.jumlah) || 1
         const totalVal = parseFloat(editForm.total_harga) || 0
-        const { error: updErr } = await supabase
+        let upd = supabase
           .from('cafe')
           .update({
-            nama_item: editForm.nama_item,
             nama_menu: editForm.nama_item,
-            kategori: editForm.kategori,
-            jumlah: qtyVal,
             qty: qtyVal,
             harga_satuan: parseFloat(editForm.harga_satuan) || 0,
-            total_harga: totalVal,
-            subtotal: totalVal,
-            diskon: parseFloat(editForm.diskon) || 0
+            subtotal: totalVal
           })
           .eq(isUuid(editForm.id) ? 'id' : 'id_detail', editForm.id)
+        if (targetTenantId && typeof upd.eq === 'function') upd = upd.eq('tenant_id', targetTenantId)
+        const { error: updErr } = await upd
         if (updErr) throw updErr
       } else if (editForm.table === 'pengeluaran') {
-        const { error: updErr } = await supabase
+        let upd = supabase
           .from('pengeluaran')
           .update({
             tanggal: editForm.tanggal,
@@ -1756,6 +1762,8 @@ const Finance = () => {
             nominal: parseFloat(editForm.nominal) || 0
           })
           .eq(isUuid(editForm.id) ? 'id' : 'id_pengeluaran', editForm.id)
+        if (targetTenantId && typeof upd.eq === 'function') upd = upd.eq('tenant_id', targetTenantId)
+        const { error: updErr } = await upd
         if (updErr) throw updErr
       }
 
@@ -1789,32 +1797,44 @@ const Finance = () => {
     setError('')
     setSuccess('')
     try {
+      const targetTenantId = activeTenant?.id || profile?.tenant_id
       if (type === 'cashflow') {
         const cfKey = item.id || item.id_cashflow
-        const { error: delErr } = await supabase
+        let delQ = supabase
           .from('cashflow')
           .delete()
           .eq(isUuid(item.id) ? 'id' : 'id_cashflow', cfKey)
+        if (targetTenantId && typeof delQ.eq === 'function') delQ = delQ.eq('tenant_id', targetTenantId)
+        const { error: delErr } = await delQ
         if (delErr) throw delErr
         if (item.id_cashflow) {
-          await supabase.from('barang_masuk').delete().eq('id_cashflow', item.id_cashflow)
+          let bmDelQ = supabase.from('barang_masuk').delete().eq('id_cashflow', item.id_cashflow)
+          if (targetTenantId && typeof bmDelQ.eq === 'function') bmDelQ = bmDelQ.eq('tenant_id', targetTenantId)
+          const { error: bmDelErr } = await bmDelQ
+          if (bmDelErr) throw bmDelErr
         }
       } else if (type === 'carwash') {
-        const { error: delErr } = await supabase.from('carwash').delete().eq('id', item.id)
+        let delQ = supabase.from('carwash').delete().eq('id', item.id)
+        if (targetTenantId && typeof delQ.eq === 'function') delQ = delQ.eq('tenant_id', targetTenantId)
+        const { error: delErr } = await delQ
         if (delErr) throw delErr
       } else if (type === 'cafe') {
         const cafeKey = item.id || item.id_detail
-        const { error: delErr } = await supabase
+        let delQ = supabase
           .from('cafe')
           .delete()
           .eq(isUuid(item.id) ? 'id' : 'id_detail', cafeKey)
+        if (targetTenantId && typeof delQ.eq === 'function') delQ = delQ.eq('tenant_id', targetTenantId)
+        const { error: delErr } = await delQ
         if (delErr) throw delErr
       } else if (type === 'expenses') {
         const expKey = item.id || item.id_pengeluaran
-        const { error: delErr } = await supabase
+        let delQ = supabase
           .from('pengeluaran')
           .delete()
           .eq(isUuid(item.id) ? 'id' : 'id_pengeluaran', expKey)
+        if (targetTenantId && typeof delQ.eq === 'function') delQ = delQ.eq('tenant_id', targetTenantId)
+        const { error: delErr } = await delQ
         if (delErr) throw delErr
       }
 

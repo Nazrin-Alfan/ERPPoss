@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { AlertTriangle, X, Check, RotateCcw, ShieldAlert } from 'lucide-react'
 
 const PRESET_REASONS = [
@@ -15,13 +15,19 @@ export default function VoidReasonModal({ isOpen, onClose, onConfirm, transactio
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
+  useEffect(() => {
+    if (isOpen) {
+      setSelectedPreset('')
+      setCustomReason('')
+      setError('')
+    }
+  }, [isOpen, transaction?.id_struk, transaction?.id])
+
   if (!isOpen || !transaction) return null
 
   const handleSelectPreset = (reason) => {
     setSelectedPreset(reason)
-    if (!customReason) {
-      setCustomReason(reason)
-    }
+    setCustomReason(reason)
   }
 
   const handleSubmit = async (e) => {

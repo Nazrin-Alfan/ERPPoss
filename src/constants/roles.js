@@ -212,8 +212,8 @@ export function hasAnyPermission(role, permissionKeys = [], roleOverrides = null
   return permissionKeys.some((key) => hasPermission(role, key, roleOverrides))
 }
 
-export function getRoleLandingRoute(role, { tenantCount = 1, hasQueue = true, roleOverrides = null } = {}) {
-  if (role === ROLES.SUPER_ADMIN) return '/founder'
+export function getRoleLandingRoute(role, { tenantCount = 1, hasQueue = true, roleOverrides = null, enableFounderConsole = true } = {}) {
+  if (role === ROLES.SUPER_ADMIN) return enableFounderConsole ? '/founder' : '/superadmin'
   if (role === ROLES.OWNER) {
     return tenantCount > 1 ? '/konsolidasi' : '/dashboard'
   }

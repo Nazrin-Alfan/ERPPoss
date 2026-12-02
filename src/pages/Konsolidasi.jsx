@@ -225,7 +225,8 @@ export default function Konsolidasi() {
 
   // Aksi berpindah tenant & langsung masuk ke operasional toko tersebut
   const handleJumpToTenant = async (tenantId) => {
-    await switchTenant(tenantId)
+    const ok = await switchTenant(tenantId)
+    if (ok === false) return
     navigate('/dashboard')
   }
 
@@ -448,8 +449,11 @@ export default function Konsolidasi() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (userTenants[0]) switchTenant(userTenants[0].id)
+                onClick={async () => {
+                  if (userTenants[0]) {
+                    const ok = await switchTenant(userTenants[0].id)
+                    if (ok === false) return
+                  }
                   navigate('/admin?tab=receipt-settings')
                 }}
                 className="w-full py-1.5 px-2 rounded-lg bg-subsurface hover:bg-surface-hover text-success font-semibold text-center text-[11px] transition cursor-pointer"
@@ -472,8 +476,11 @@ export default function Konsolidasi() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (userTenants[0]) switchTenant(userTenants[0].id)
+                onClick={async () => {
+                  if (userTenants[0]) {
+                    const ok = await switchTenant(userTenants[0].id)
+                    if (ok === false) return
+                  }
                   navigate('/admin?tab=cashier-pay')
                 }}
                 className="w-full py-1.5 px-2 rounded-lg bg-subsurface hover:bg-surface-hover text-primary font-semibold text-center text-[11px] transition cursor-pointer"
@@ -496,8 +503,11 @@ export default function Konsolidasi() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (userTenants[0]) switchTenant(userTenants[0].id)
+                onClick={async () => {
+                  if (userTenants[0]) {
+                    const ok = await switchTenant(userTenants[0].id)
+                    if (ok === false) return
+                  }
                   navigate('/admin?tab=menu')
                 }}
                 className="w-full py-1.5 px-2 rounded-lg bg-subsurface hover:bg-surface-hover text-warning font-semibold text-center text-[11px] transition cursor-pointer"
@@ -520,8 +530,11 @@ export default function Konsolidasi() {
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  if (userTenants[0]) switchTenant(userTenants[0].id)
+                onClick={async () => {
+                  if (userTenants[0]) {
+                    const ok = await switchTenant(userTenants[0].id)
+                    if (ok === false) return
+                  }
                   navigate('/pos')
                 }}
                 className="w-full py-1.5 px-2 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground font-bold text-center text-[11px] transition cursor-pointer shadow"

@@ -749,10 +749,14 @@ export async function updateCustomerPreferenceNote(db, {
     if (nama_pelanggan) updates.nama = nama_pelanggan
     if (no_whatsapp) updates.no_whatsapp = no_whatsapp
 
-    const { error } = await db
+    let updateQuery = db
       .from('crm_customers')
       .update(updates)
       .eq('id', existingId)
+    if (typeof updateQuery?.eq === 'function') {
+      updateQuery = updateQuery.eq('tenant_id', tenant_id)
+    }
+    const { error } = await updateQuery
 
     if (error) throw error
   } else {
@@ -792,12 +796,19 @@ export async function lookupCustomerByPlate(db, tenantId = DEFAULT_TENANT_ID, pl
     fetchAllTenantRows(db, 'struk', tenantId)
   ])
 
+  const ignoredCrmStatuses = new Set(['batal', 'cancelled', 'canceled', 'pending'])
+  const isIgnoredCrmRow = (row) => ignoredCrmStatuses.has(
+    String(row?.status_cuci || row?.status || row?.status_pembayaran || '').trim().toLowerCase()
+  )
+
   const matchingCwCandidates = (cwData || []).filter(cw => {
+    if (isIgnoredCrmRow(cw)) return false
     const rawPlat = (cw.plat_nomor || cw.plat || '').trim().toUpperCase()
     return rawPlat === cleanQuery || rawPlat.replace(/\s+/g, '') === rawClean
   })
 
   const matchingStruk = (strukData || []).filter(s => {
+    if (isIgnoredCrmRow(s)) return false
     const cust = (s.nama_pelanggan || '').trim().toUpperCase()
     return cust === cleanQuery || cust.replace(/\s+/g, '') === rawClean
   })
@@ -864,7 +875,7 @@ export async function lookupCustomerByPlate(db, tenantId = DEFAULT_TENANT_ID, pl
 
   let cafeSpent = 0
   matchingStruk.forEach(s => {
-    cafeSpent += parseFloat(s.total || s.grand_total || 0)
+    cafeSpent += parseFloat(s.total_tagihan || s.total || s.grand_total || 0)
   })
 
   const totalSpent = carwashSpent + cafeSpent
@@ -873,9 +884,9 @@ export async function lookupCustomerByPlate(db, tenantId = DEFAULT_TENANT_ID, pl
   const segment = calculateRFMSegment({
     totalVisits,
     totalSpent,
-    lastVisitDate: latestDate,
-    thresholds: settings,
-    now: new Date()
+    lastVisit: latestDate,
+    settings,
+    referenceDate: new Date()
   })
 
   const loyaltyLogsData = await fetchAllTenantRows(db, 'crm_loyalty_logs', tenantId)
@@ -957,10 +968,14 @@ export async function upsertCRMCustomerProfile(db, {
       if (model_kendaraan) updates.model_kendaraan = model_kendaraan
       if (catatan_khusus) updates.catatan_khusus = catatan_khusus
 
-      const { data, error } = await db
+      let updateQuery = db
         .from('crm_customers')
         .update(updates)
         .eq('id', existing[0].id)
+      if (typeof updateQuery?.eq === 'function') {
+        updateQuery = updateQuery.eq('tenant_id', tenant_id)
+      }
+      const { data, error } = await updateQuery
       if (error) throw error
       return { data, error: null }
     } else {

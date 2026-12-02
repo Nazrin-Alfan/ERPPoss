@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { 
   Calculator, 
   Send, 
@@ -33,6 +33,16 @@ export default function ShiftClosingModal({
   const [error, setError] = useState('')
   const [isSuccessClosed, setIsSuccessClosed] = useState(false)
   const [closingSummary, setClosingSummary] = useState(null)
+
+  useEffect(() => {
+    if (isOpen) {
+      setPhysicalCash('')
+      setNotes('')
+      setError('')
+      setIsSuccessClosed(false)
+      setClosingSummary(null)
+    }
+  }, [isOpen])
 
   if (!isOpen) return null
 
@@ -87,7 +97,7 @@ export default function ShiftClosingModal({
     const message = `*LAPORAN REKAP TUTUP KASIR - RELAYPOS*
 🏪 Outlet: ${closingSummary.storeName}
 👤 Kasir: ${closingSummary.cashierName}
-📅 Waktu: ${new Date().toLocaleDateString('id-ID', { dateStyle: 'full', timeStyle: 'short' })}
+📅 Waktu: ${new Date().toLocaleString('id-ID', { dateStyle: 'full', timeStyle: 'short' })}
 ------------------------------------------------
 💵 Modal Awal Laci: ${formatRupiah(closingSummary.startingCapital)}
 🛒 Penjualan Tunai: ${formatRupiah(closingSummary.todayCashSales)}

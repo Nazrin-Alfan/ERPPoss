@@ -28,7 +28,7 @@ export default function GeneralLedgerView({ tenantId }) {
   const [activeGlTab, setActiveGlTab] = useState('trial_balance') // 'trial_balance' | 'balance_sheet' | 'income_statement' | 'ledger_drilldown'
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
-  const [selectedAccountId, setSelectedAccountId] = useState('acc_1001')
+  const [selectedAccountId, setSelectedAccountId] = useState('')
   const [searchTerm, setSearchTerm] = useState('')
 
   // Report Data States
@@ -61,7 +61,8 @@ export default function GeneralLedgerView({ tenantId }) {
   const isValidUUID = (id) => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
 
   const loadGlData = async () => {
-    if (!tenantId || !isValidUUID(tenantId)) {
+    const localGl = supabase.localDb?.gl || supabase.erp?.gl
+    if (!tenantId || (!localGl && !isValidUUID(tenantId))) {
       setLoading(false)
       setError('Identifier tenant aktif tidak valid (bukan UUID). Pastikan Anda telah memilih atau mendaftarkan tenant yang valid.')
       return
@@ -70,17 +71,36 @@ export default function GeneralLedgerView({ tenantId }) {
     setError(null)
     setLoading(true)
     try {
-      let gl = supabase.localDb?.gl || supabase.erp?.gl
+      let gl = localGl
 
       if (!gl && tenantId) {
-        // Ambil data COA, jurnal, dan saldo dari PostgreSQL Supabase Cloud
-        const [coaRes, entriesRes, linesRes, stockRes, strukRes, cashflowRes] = await Promise.all([
-          supabase.from('chart_of_accounts').select('*').eq('tenant_id', tenantId),
-          supabase.from('journal_entries').select('*').eq('tenant_id', tenantId),
-          supabase.from('journal_entry_lines').select('*').eq('tenant_id', tenantId),
-          supabase.from('stok_barang').select('*').eq('tenant_id', tenantId),
-          supabase.from('struk').select('*').eq('tenant_id', tenantId),
-          supabase.from('cashflow').select('*').eq('tenant_id', tenantId)
+        const fetchAllGlRows = async (table, tid) => {
+          const all = []
+          let from = 0
+          const step = 1000
+          while (true) {
+            let q = supabase.from(table).select('*')
+            if (tid && typeof q.eq === 'function') q = q.eq('tenant_id', tid)
+            if (typeof q.order === 'function') q = q.order('id', { ascending: true })
+            const res = typeof q.range === 'function' ? await q.range(from, from + step - 1) : await q
+            if (res?.error) throw res.error
+            const rows = Array.isArray(res?.data) ? res.data : []
+            if (rows.length === 0) break
+            all.push(...rows)
+            if (rows.length < step || typeof q.range !== 'function') break
+            from += step
+          }
+          return all
+        }
+
+        // Ambil data COA, jurnal, dan saldo dari PostgreSQL Supabase Cloud dengan pagination penuh
+        const [coaData, entriesData, linesData, stockData, strukData, cashflowData] = await Promise.all([
+          fetchAllGlRows('chart_of_accounts', tenantId),
+          fetchAllGlRows('journal_entries', tenantId),
+          fetchAllGlRows('journal_entry_lines', tenantId),
+          fetchAllGlRows('stok_barang', tenantId),
+          fetchAllGlRows('struk', tenantId),
+          fetchAllGlRows('cashflow', tenantId)
         ])
 
         const mapCategory = (tipe, code) => {
@@ -103,7 +123,7 @@ export default function GeneralLedgerView({ tenantId }) {
           return 'ASSET'
         }
 
-        const normalizedCoa = (coaRes.data || []).map((a) => {
+        const normalizedCoa = (coaData || []).map((a) => {
           const rawCode = a.kode_akun || a.account_code || a.code || ''
           const cat = mapCategory(a.tipe || a.tipe_akun || a.account_type || a.category || a.kategori, rawCode)
           const normBal = (a.saldo_normal || a.normal_balance || (cat === 'REVENUE' || cat === 'LIABILITY' || cat === 'EQUITY' ? 'CREDIT' : 'DEBIT')).toUpperCase()
@@ -121,11 +141,11 @@ export default function GeneralLedgerView({ tenantId }) {
         const memoryStore = {
           data: {
             chart_of_accounts: normalizedCoa,
-            journal_entries: entriesRes.data || [],
-            journal_entry_lines: linesRes.data || [],
-            stok_barang: stockRes.data || [],
-            struk: strukRes.data || [],
-            cashflow: cashflowRes.data || []
+            journal_entries: entriesData || [],
+            journal_entry_lines: linesData || [],
+            stok_barang: stockData || [],
+            struk: strukData || [],
+            cashflow: cashflowData || []
           },
           getTable(name) {
             return this.data[name] || []
@@ -197,14 +217,13 @@ export default function GeneralLedgerView({ tenantId }) {
         })
       } else {
         gl.createManualTransaction({
-          tipe: transForm.tipe,
-          tanggal: transForm.tanggal,
-          nominal: parseFloat(transForm.nominal) || 0,
-          keterangan: transForm.keterangan,
-          pos: transForm.pos,
-          kategori: transForm.kategori,
-          account_id: drilldownAccount?.id || selectedAccountId,
           tenant_id: tenantId,
+          date: transForm.tanggal,
+          amount: parseFloat(transForm.nominal) || 0,
+          categoryName: transForm.kategori || 'Operasional',
+          keterangan: transForm.keterangan,
+          tipe: transForm.tipe,
+          pos: transForm.pos,
         })
       }
       setShowTransModal(false)
@@ -230,8 +249,7 @@ export default function GeneralLedgerView({ tenantId }) {
 
     try {
       gl.deleteTransaction({
-        source_type: row.source_type,
-        source_id: row.source_id,
+        journalId: row.journal_id || row.journal_entry_id || row.id,
         tenant_id: tenantId,
       })
       setPendingDeleteRow(null)

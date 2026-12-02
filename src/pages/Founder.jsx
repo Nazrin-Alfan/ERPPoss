@@ -167,7 +167,7 @@ export default function Founder() {
                           (t.owner_email || '').toLowerCase().includes(searchQuery.toLowerCase())
       const matchPlan = selectedPlanFilter === 'ALL' || (t.plan || 'BASIC').toUpperCase() === selectedPlanFilter
       
-      const isArchived = t.status === 'ARCHIVED' || t.subscription_status === 'ARCHIVED'
+      const isArchived = String(t.status || t.subscription_status || '').toUpperCase() === 'ARCHIVED'
       let matchStatus = true
       if (selectedStatusFilter === 'ACTIVE') {
         matchStatus = !isArchived
@@ -468,13 +468,12 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
   }
 
   // Aksi Impersonation Mode: Masuk sebagai Tenant Ini untuk Troubleshooting
-  const handleImpersonate = (tenantId) => {
-    switchTenant(tenantId)
+  const handleImpersonate = async (tenantId) => {
+    const ok = await switchTenant(tenantId)
+    if (ok === false) return
     const target = tenants.find(t => t.id === tenantId)
     showNotification(`⚡ Mengalihkan ke workspace "${target?.nama || tenantId}"...`)
-    setTimeout(() => {
-      navigate('/konsolidasi')
-    }, 150)
+    navigate('/konsolidasi')
   }
 
   // Aksi Ekspor Snapshot Database Platform

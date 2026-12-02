@@ -226,23 +226,27 @@ const SuperAdmin = () => {
       const existingLic = licenses.find(l => l.tenant_id === selectedTenantForKey.id)
 
       if (existingLic) {
-        await supabase.from('tenant_licenses').update({
+        const { error: licErr } = await supabase.from('tenant_licenses').update({
           license_key: newKey,
           tier: tierCode,
           status: 'ACTIVE',
           expires_at: expiry.toISOString(),
+          valid_until: expiry.toISOString(),
           notes: `Diperpanjang oleh Super Admin pada ${now.toLocaleDateString('id-ID')}`
         }).eq('id', existingLic.id)
+        if (licErr) throw licErr
       } else {
-        await supabase.from('tenant_licenses').insert({
-          id: `lic_${selectedTenantForKey.id}`,
+        const { error: licErr } = await supabase.from('tenant_licenses').insert({
+          ...(supabase.localDb ? { id: `lic_${selectedTenantForKey.id}` } : {}),
           tenant_id: selectedTenantForKey.id,
           license_key: newKey,
           tier: tierCode,
           status: 'ACTIVE',
           expires_at: expiry.toISOString(),
+          valid_until: expiry.toISOString(),
           notes: `Diterbitkan oleh Super Admin pada ${now.toLocaleDateString('id-ID')}`
         })
+        if (licErr) throw licErr
       }
 
       setGeneratedKeyResult({
@@ -287,9 +291,10 @@ const SuperAdmin = () => {
     try {
       setLoading(true)
       const localStore = supabase.localDb?.store
-      if (localStore) {
-        purgeTransactionsForTenant(localStore, tenantToPurge.id)
+      if (!localStore) {
+        throw new Error('Purge transaksi otomatis hanya tersedia di mode sandbox lokal. Di Cloud, gunakan migrasi SQL terotorisasi.')
       }
+      purgeTransactionsForTenant(localStore, tenantToPurge.id)
 
       setSuccess(`Transaksi outlet "${tenantToPurge.nama}" berhasil dikosongkan. Toko siap operasional bersih dari Struk #0001!`)
       setTenantToPurge(null)

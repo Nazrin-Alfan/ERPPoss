@@ -39,11 +39,13 @@ import AIPromptBuilderModal from '../components/dashboard/AIPromptBuilderModal'
 import ExpenseDetailModal from '../components/dashboard/ExpenseDetailModal'
 import OnboardingWizardModal from '../components/auth/OnboardingWizardModal'
 import { formatRupiah, parseDateSafe, calculateDailyCashierRecap } from '../utils/helpers'
-import { isPindahSaldo } from '../utils/financeHelpers'
+import { isPindahSaldo, isNonOperatingCashflow } from '../utils/financeHelpers'
 import {
   isTestOrCancelledStruk,
   isTukarUangStruk,
-  classifyExpenseBucket
+  classifyExpenseBucket,
+  isUnpaidPendingStatus,
+  isCarwashCrewPayrollSettlement
 } from '../utils/reportClassificationHelpers'
 import {
   applyTenantFilter,
@@ -82,8 +84,12 @@ const fetchAllRows = async (
           : rawEnd
       query = query.lte(dateColumn, safeEnd)
     }
+    if (typeof query.order === 'function') {
+      query = query.order('id', { ascending: true })
+    }
     const { data, error } = await query.range(from, from + step - 1)
-    if (error || !data || data.length === 0) break
+    if (error) throw error
+    if (!data || data.length === 0) break
     allData = allData.concat(data)
     if (data.length < step) break
     from += step
@@ -110,8 +116,12 @@ const fetchCafeRows = async (
     if (end) {
       query = query.lte('struk.tanggal', String(end).slice(0, 10))
     }
+    if (typeof query.order === 'function') {
+      query = query.order('id', { ascending: true })
+    }
     const { data, error } = await query.range(from, from + step - 1)
-    if (error || !data || data.length === 0) break
+    if (error) throw error
+    if (!data || data.length === 0) break
     allData = allData.concat(data)
     if (data.length < step) break
     from += step
@@ -186,6 +196,7 @@ const Dashboard = () => {
   const [cashflowLogs, setCashflowLogs] = useState([])
   const [stokList, setStokList] = useState([])
   const [pengeluaranList, setPengeluaranList] = useState([])
+  const [carwashCrewList, setCarwashCrewList] = useState([])
   const [posBalances, setPosBalances] = useState({ cash: 0, rekY: 0, rekN: 0, rekR: 0 })
   const [posAccountList, setPosAccountList] = useState([])
 
@@ -196,13 +207,17 @@ const Dashboard = () => {
     try {
       const fetchWindow = computeDashboardFetchWindow({ timeRange, startDate, endDate })
 
-      const [dbStruk, dbCw, dbCafe, dbCf, dbStok, dbExp] = await Promise.all([
+      const [dbStruk, dbCw, dbCafe, dbCf, dbStok, dbExp, dbCrewRes] = await Promise.all([
         fetchAllRows('struk', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId),
         fetchAllRows('carwash', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId),
         fetchCafeRows(fetchWindow.start, fetchWindow.end, targetTenantId),
         fetchAllRows('cashflow', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId),
         fetchAllRows('stok_barang', '*', null, null, null, targetTenantId),
-        fetchAllRows('pengeluaran', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId)
+        fetchAllRows('pengeluaran', '*', 'tanggal', fetchWindow.start, fetchWindow.end, targetTenantId),
+        (async () => {
+          const q = applyTenantFilter(supabase.from('karyawan_cuci').select('id, nama'), targetTenantId)
+          return await q
+        })().catch(() => ({ data: [] }))
       ])
 
       let mergedStruk = dbStruk || []
@@ -259,6 +274,7 @@ const Dashboard = () => {
       setCashflowLogs(dbCf || [])
       setStokList(dbStok || [])
       setPengeluaranList(dbExp || [])
+      setCarwashCrewList(Array.isArray(dbCrewRes?.data) ? dbCrewRes.data : [])
       setPosBalances({ cash, rekY, rekN, rekR })
       setPosAccountList(normalizedBal)
 
@@ -311,12 +327,21 @@ const Dashboard = () => {
     return new Map((strukList || []).map(s => [s.id_struk, s]))
   }, [strukList])
 
+  const carwashCrewIds = useMemo(
+    () => new Set((carwashCrewList || []).map(c => c?.id).filter(Boolean).map(String)),
+    [carwashCrewList]
+  )
+  const carwashCrewNames = useMemo(
+    () => new Set((carwashCrewList || []).map(c => c?.nama).filter(Boolean).map(s => String(s).trim().toLowerCase())),
+    [carwashCrewList]
+  )
+
   const filteredStrukByTime = useMemo(() => {
     let list = strukList
     if (timeRange !== 'all') {
       list = strukList.filter(s => isDateInRange(s.tanggal))
     }
-    return list.filter(s => !isTestOrCancelledStruk(s) && !isTukarUangStruk(s))
+    return list.filter(s => !isTestOrCancelledStruk(s) && !isTukarUangStruk(s) && !isUnpaidPendingStatus(s?.status_bayar))
   }, [strukList, isDateInRange, timeRange])
 
   const filteredCarwashList = useMemo(() => {
@@ -326,16 +351,16 @@ const Dashboard = () => {
     }
     return list.filter(cw => {
       const parentStruk = strukMap.get(cw.id_struk)
-      if (parentStruk && isTestOrCancelledStruk(parentStruk)) {
+      if (parentStruk && (isTestOrCancelledStruk(parentStruk) || isUnpaidPendingStatus(parentStruk.status_bayar))) {
         return false
       }
-      return cw.status !== 'Batal' && cw.status !== 'Cancelled' && parseFloat(cw.harga || 0) > 0
+      return cw.status !== 'Batal' && cw.status !== 'Cancelled' && !isUnpaidPendingStatus(cw.status) && parseFloat(cw.harga || 0) > 0
     })
   }, [carwashList, strukMap, isDateInRange, timeRange])
 
   const filteredCafeList = useMemo(() => {
     return (cafeList || []).filter(c => {
-      if (c.status === 'Batal' || c.status === 'Cancelled' || !(parseFloat(c.subtotal) > 0)) {
+      if (c.status === 'Batal' || c.status === 'Cancelled' || isUnpaidPendingStatus(c.status) || !(parseFloat(c.subtotal) > 0)) {
         return false
       }
       const parentStruk = strukMap.get(c.id_struk)
@@ -343,7 +368,7 @@ const Dashboard = () => {
         const dateStr = parentStruk?.tanggal || c.struk?.tanggal || c.created_at
         if (!isDateInRange(dateStr)) return false
       }
-      if (parentStruk && isTestOrCancelledStruk(parentStruk)) {
+      if (parentStruk && (isTestOrCancelledStruk(parentStruk) || isUnpaidPendingStatus(parentStruk.status_bayar))) {
         return false
       }
       return true
@@ -360,7 +385,7 @@ const Dashboard = () => {
     if (timeRange !== 'all') {
       list = pengeluaranList.filter(e => isDateInRange(e.tanggal))
     }
-    return list.filter(e => !isPindahSaldo(e))
+    return list.filter(e => !isNonOperatingCashflow(e))
   }, [pengeluaranList, isDateInRange, timeRange])
 
   const operatingDays = useMemo(() => {
@@ -455,10 +480,10 @@ const Dashboard = () => {
     // Sinergikan pendapatan dari divisi operasional agar tidak terjadi inkonsistensi (omzet 0 padahal ada transaksi CW/Cafe)
     const cwRevenue = carwashAnalytics.totalRevenue || 0
     const cafeRevenue = cafeAnalytics.totalRevenue || 0
-    const totalRevenue = Math.max(strukRevenue, cwRevenue + cafeRevenue)
+    const totalRevenue = strukRevenue > 0 ? strukRevenue : (cwRevenue + cafeRevenue)
 
     const totalLiquid = posAccountList.length > 0
-      ? posAccountList.reduce((sum, item) => sum + (parseFloat(item.balance) || 0), 0)
+      ? posAccountList.reduce((sum, item) => sum + (parseFloat(item.current_balance ?? item.balance ?? 0) || 0), 0)
       : (posBalances.cash + posBalances.rekY + posBalances.rekN + posBalances.rekR)
 
     return {
@@ -513,6 +538,7 @@ const Dashboard = () => {
       if (exp.id) processedExpIds.add(exp.id)
       const nom = parseFloat(exp.nominal || exp.total_harga || 0)
       if (nom <= 0) return
+      if (isCarwashCrewPayrollSettlement(exp, carwashCrewIds, carwashCrewNames)) return
 
       const jenis = String(exp.jenis || '').toLowerCase()
 
@@ -562,7 +588,8 @@ const Dashboard = () => {
       const kat = String(c.kategori || '').toLowerCase()
       const ket = String(c.keterangan_transaksi || c.keterangan || '').toLowerCase()
 
-      if (jenis.includes('pindah') || jenis.includes('transfer') || isPindahSaldo(c)) return
+      if (jenis.includes('pindah') || jenis.includes('transfer') || isNonOperatingCashflow(c)) return
+      if (isCarwashCrewPayrollSettlement(c, carwashCrewIds, carwashCrewNames)) return
 
       // Abaikan entri rekap kasir / rekap tutup kasir agar tidak menduplikasi rincian tabel pengeluaran
       // dan tidak salah diklasifikasikan ke Divisi Cafe akibat label historis 'pengeluaran Cafe' pada log rekap kasir.
@@ -678,6 +705,7 @@ const Dashboard = () => {
 
     const processedExpIds = new Set()
     filteredPengeluaranList.forEach(exp => {
+      if (isCarwashCrewPayrollSettlement(exp, carwashCrewIds, carwashCrewNames)) return
       processedExpIds.add(exp.id_pengeluaran)
       const d = exp.tanggal ? exp.tanggal.substring(0, 10) : ''
       const nom = parseFloat(exp.nominal || exp.total_harga || 0)
@@ -694,7 +722,8 @@ const Dashboard = () => {
       const ketLower = String(c.keterangan_transaksi || c.keterangan || '').toLowerCase()
       const katLower = String(c.kategori || '').toLowerCase()
 
-      if (jenisLower.includes('pindah') || isPindahSaldo(c) || (c.id_sumber && processedExpIds.has(c.id_sumber))) return
+      if (jenisLower.includes('pindah') || isNonOperatingCashflow(c) || (c.id_sumber && processedExpIds.has(c.id_sumber))) return
+      if (isCarwashCrewPayrollSettlement(c, carwashCrewIds, carwashCrewNames)) return
       if (
         ketLower.includes('rekap pengeluaran') ||
         ketLower.includes('rekap tutup kasir') ||
@@ -726,7 +755,7 @@ const Dashboard = () => {
 
       const rollingMap = {}
       ;(strukList || []).forEach(s => {
-        if (isTestOrCancelledStruk(s) || isTukarUangStruk(s)) return
+        if (isTestOrCancelledStruk(s) || isTukarUangStruk(s) || isUnpaidPendingStatus(s?.status_bayar)) return
         if (!isInRolling7Days(s.tanggal)) return
         const d = String(s.tanggal).substring(0, 10)
         if (!rollingMap[d]) rollingMap[d] = { date: d, omzet: 0, carwashOmzet: 0, cafeOmzet: 0, pengeluaran: 0 }
@@ -757,7 +786,8 @@ const Dashboard = () => {
 
       const rollingProcessedExpIds = new Set()
       ;(pengeluaranList || []).forEach(exp => {
-        if (isPindahSaldo(exp) || !isInRolling7Days(exp.tanggal)) return
+        if (isNonOperatingCashflow(exp) || !isInRolling7Days(exp.tanggal)) return
+        if (isCarwashCrewPayrollSettlement(exp, carwashCrewIds, carwashCrewNames)) return
         if (exp.id_pengeluaran) rollingProcessedExpIds.add(exp.id_pengeluaran)
         const d = String(exp.tanggal).substring(0, 10)
         const nom = parseFloat(exp.nominal || exp.total_harga || 0)
@@ -774,7 +804,8 @@ const Dashboard = () => {
         const jenisLower = String(c.jenis || '').toLowerCase()
         const ketLower = String(c.keterangan_transaksi || c.keterangan || '').toLowerCase()
         const katLower = String(c.kategori || '').toLowerCase()
-        if (jenisLower.includes('pindah') || isPindahSaldo(c) || (c.id_sumber && rollingProcessedExpIds.has(c.id_sumber))) return
+        if (jenisLower.includes('pindah') || isNonOperatingCashflow(c) || (c.id_sumber && rollingProcessedExpIds.has(c.id_sumber))) return
+        if (isCarwashCrewPayrollSettlement(c, carwashCrewIds, carwashCrewNames)) return
         if (
           ketLower.includes('rekap pengeluaran') ||
           ketLower.includes('rekap tutup kasir') ||

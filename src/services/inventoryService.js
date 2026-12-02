@@ -32,12 +32,12 @@ export function normalizeInventoryRow(item, { canViewCost = false } = {}) {
 export const inventoryService = {
   normalizeInventoryRow,
 
-  async fetchWarehouseInventory({ tenantId = null, canViewCost = false } = {}) {
+  async fetchWarehouseInventory({ tenantId = null, branchId = null, canViewCost = false } = {}) {
     let rawData = null
 
     if (!canViewCost && typeof supabase?.rpc === 'function') {
       try {
-        const rpcArgs = tenantId ? { p_tenant_id: tenantId } : undefined
+        const rpcArgs = branchId ? { p_branch_id: branchId } : undefined
         const { data: rpcData, error: rpcErr } = rpcArgs
           ? await supabase.rpc('fn_get_pos_inventory_stock', rpcArgs)
           : await supabase.rpc('fn_get_pos_inventory_stock')

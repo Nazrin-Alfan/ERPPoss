@@ -187,11 +187,15 @@ export function extractAccountLast4(rawHint) {
   return matches ? matches[1] : null
 }
 
+function formatWibDate(d) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(d)
+}
+
 function parseMandiriTimestamp(rawDateStr, fallbackIso = null) {
   if (!rawDateStr) {
     const fb = fallbackIso ? new Date(fallbackIso) : new Date()
     const iso = fb.toISOString()
-    return { occurred_at: iso, book_date: iso.slice(0, 10) }
+    return { occurred_at: iso, book_date: formatWibDate(fb) }
   }
   const s = String(rawDateStr).trim()
 
@@ -227,12 +231,12 @@ function parseMandiriTimestamp(rawDateStr, fallbackIso = null) {
   const parsed = new Date(s)
   if (!isNaN(parsed.getTime())) {
     const iso = parsed.toISOString()
-    return { occurred_at: iso, book_date: iso.slice(0, 10) }
+    return { occurred_at: iso, book_date: formatWibDate(parsed) }
   }
 
   const fb = fallbackIso ? new Date(fallbackIso) : new Date()
   const iso = fb.toISOString()
-  return { occurred_at: iso, book_date: iso.slice(0, 10) }
+  return { occurred_at: iso, book_date: formatWibDate(fb) }
 }
 
 function suggestCategoryFromCounterparty(counterparty = '', txType = 'TRANSFER') {

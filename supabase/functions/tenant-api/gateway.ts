@@ -359,6 +359,16 @@ export function createTenantApiHandler({ invokeQuery }: { invokeQuery: InvokeQue
         const method = rpcBody?.method || ''
         const rpcId = rpcBody?.id
 
+        if (method !== 'tools/call') {
+          const authRes = await invokeQuery({ keyHash, resource: 'health', params: {} })
+          if (!authRes.ok) {
+            return jsonResponse(
+              { error: authRes.error || 'UNAUTHORIZED: API key tidak valid atau sudah dicabut.' },
+              authRes.status || 401
+            )
+          }
+        }
+
         if (method === 'notifications/initialized') {
           return new Response(null, { status: 202, headers: CORS_HEADERS })
         }

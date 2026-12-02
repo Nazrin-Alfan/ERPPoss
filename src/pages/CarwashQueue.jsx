@@ -52,6 +52,7 @@ const CarwashQueue = () => {
     tireShine: true
   })
   const [updatingId, setUpdatingId] = useState(null)
+  const [queueError, setQueueError] = useState('')
 
   const fetchQueue = useCallback(async () => {
     setLoading(true)
@@ -100,7 +101,9 @@ const CarwashQueue = () => {
 
       let formattedData = []
       if (Array.isArray(data)) {
-        formattedData = data.map((item) => ({
+        formattedData = data
+          .filter((item) => String(item?.status || '').trim().toLowerCase() !== 'batal')
+          .map((item) => ({
           id: item.id || item.id_transaksi,
           idTransaksi: item.id_transaksi || null,
           platNomor: item.plat || '-',
@@ -157,19 +160,29 @@ const CarwashQueue = () => {
 
   const handleStartWashing = async (item) => {
     setUpdatingId(item.id)
+    setQueueError('')
     try {
       const filterCol = isUuidVal(item.id) ? 'id' : 'id_transaksi'
-      const { error } = await supabase
+      let upd = supabase
         .from('carwash')
         .update({
           status_pengerjaan: 'Sedang Dicuci'
         })
         .eq(filterCol, item.id)
+      if (activeTenant?.id && upd && typeof upd.eq === 'function') {
+        upd = upd.eq('tenant_id', activeTenant.id)
+      }
+      const { error } = await upd
 
-      if (error) console.error('Error updating status to Sedang Dicuci:', error)
+      if (error) {
+        console.error('Error updating status to Sedang Dicuci:', error)
+        setQueueError(error.message || 'Gagal memperbarui status pengerjaan.')
+        return
+      }
       setQueue(prev => prev.map(q => q.id === item.id ? { ...q, statusPengerjaan: 'Sedang Dicuci' } : q))
     } catch (err) {
       console.error('Failed to start washing:', err)
+      setQueueError(err?.message || 'Gagal memperbarui status pengerjaan.')
     } finally {
       setUpdatingId(null)
     }
@@ -178,17 +191,24 @@ const CarwashQueue = () => {
   const handleCompleteQc = async () => {
     if (!qcModalItem) return
     setUpdatingId(qcModalItem.id)
+    setQueueError('')
     try {
       const filterCol = isUuidVal(qcModalItem.id) ? 'id' : 'id_transaksi'
-      const { error } = await supabase
+      let upd = supabase
         .from('carwash')
         .update({
           status_pengerjaan: 'Siap Diambil'
         })
         .eq(filterCol, qcModalItem.id)
+      if (activeTenant?.id && upd && typeof upd.eq === 'function') {
+        upd = upd.eq('tenant_id', activeTenant.id)
+      }
+      const { error } = await upd
 
       if (error) {
         console.error('Error updating QC status:', error)
+        setQueueError(error.message || 'Gagal menyimpan status QC Siap Diambil.')
+        return
       }
 
       setQueue(prev => prev.map(item => 
@@ -197,6 +217,7 @@ const CarwashQueue = () => {
       setQcModalItem(null)
     } catch (err) {
       console.error('Failed to update status:', err)
+      setQueueError(err?.message || 'Gagal menyimpan status QC Siap Diambil.')
     } finally {
       setUpdatingId(null)
     }
@@ -370,6 +391,13 @@ const CarwashQueue = () => {
           </button>
         </div>
       </div>
+
+      {queueError && (
+        <div role="alert" className="bg-destructive-bg border border-destructive/30 text-destructive px-4 py-3 rounded-xl text-xs font-medium flex items-center justify-between gap-2">
+          <span>{queueError}</span>
+          <button type="button" onClick={() => setQueueError('')} className="underline text-[11px]">Tutup</button>
+        </div>
+      )}
 
       {/* Filter and Search Section */}
       <div className="bg-surface p-3 rounded-2xl flex flex-col md:flex-row justify-between gap-3 border border-border shadow-xs">
@@ -741,7 +769,14 @@ const CarwashQueue = () => {
             </button>
           </div>
 
-          {/* Filter and Search Section */}
+          {queueError && (
+        <div role="alert" className="bg-destructive-bg border border-destructive/30 text-destructive px-4 py-3 rounded-xl text-xs font-medium flex items-center justify-between gap-2">
+          <span>{queueError}</span>
+          <button type="button" onClick={() => setQueueError('')} className="underline text-[11px]">Tutup</button>
+        </div>
+      )}
+
+      {/* Filter and Search Section */}
           <div className="bg-surface p-3.5 rounded-2xl flex flex-col md:flex-row justify-between gap-3 border border-border shadow-xs">
             {/* Kehadiran Filter (Tunggu / Tinggal) */}
             <div className="overflow-x-auto no-scrollbar max-w-full self-start">

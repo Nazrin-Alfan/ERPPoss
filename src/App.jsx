@@ -80,7 +80,8 @@ const ProtectedRoute = ({ children, allowedRoles = null, requiredPermission = nu
   const defaultLanding = getRoleLandingRoute(role, {
     tenantCount: userTenants?.length || 1,
     hasQueue: Boolean(features.hasQueue),
-    roleOverrides
+    roleOverrides,
+    enableFounderConsole: ENABLE_FOUNDER_CONSOLE
   })
 
   // GLOBAL LICENSE GUARD / PAYWALL LOCKOUT
@@ -143,7 +144,8 @@ const RootDispatcher = () => {
   const landingRoute = getRoleLandingRoute(role, {
     tenantCount: userTenants?.length || 1,
     hasQueue: Boolean(features.hasQueue),
-    roleOverrides: activeTenant?.role_overrides || null
+    roleOverrides: activeTenant?.role_overrides || null,
+    enableFounderConsole: ENABLE_FOUNDER_CONSOLE
   })
 
   return <Navigate to={landingRoute} replace />

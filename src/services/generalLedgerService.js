@@ -63,7 +63,7 @@ export class GeneralLedgerService {
     unitPrice,
     paymentMethod = 'CASH', // 'CASH' | 'BANK' | 'CREDIT' (Tempo)
     supplierName = '',
-    date = new Date().toISOString().split('T')[0],
+    date = new Date().toLocaleDateString('en-CA'),
     invoiceNo = '',
   }) {
     if (!this.store) {
@@ -539,7 +539,7 @@ export class GeneralLedgerService {
   createManualTransaction({
     tenant_id = DEFAULT_TENANT_ID,
     branch_id = DEFAULT_BRANCH_ID,
-    date = new Date().toISOString().split('T')[0],
+    date = new Date().toLocaleDateString('en-CA'),
     debitAccountId,
     creditAccountId,
     amount,
@@ -779,15 +779,15 @@ export class GeneralLedgerService {
     // Hapus entry
     entries.splice(entryIdx, 1)
 
-    // Hapus dari data sumber asli
+    // Hapus dari data sumber asli (terisolasi per tenant_id)
     if (entry.source_type && entry.source_id) {
       if (entry.source_type === 'pengeluaran') {
         this.store.data.pengeluaran = (this.store.data.pengeluaran || []).filter(
-          (p) => p.id_pengeluaran !== entry.source_id
+          (p) => !(p.id_pengeluaran === entry.source_id && p.tenant_id === tenant_id)
         )
       }
       this.store.data.cashflow = (this.store.data.cashflow || []).filter(
-        (c) => c.id_sumber !== entry.source_id && c.id_cashflow !== entry.source_id
+        (c) => !((c.id_sumber === entry.source_id || c.id_cashflow === entry.source_id) && c.tenant_id === tenant_id)
       )
     }
 

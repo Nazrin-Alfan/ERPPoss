@@ -80,3 +80,53 @@ export function classifyExpenseBucket({
 
   return 'overhead_lain'
 }
+
+export function isUnpaidPendingStatus(status) {
+  return String(status || '').trim().toLowerCase() === 'pending'
+}
+
+export function isCarwashCrewPayrollSettlement(
+  item,
+  carwashCrewIds = new Set(),
+  carwashCrewNames = new Set()
+) {
+  if (!item) return false
+  const bucket = classifyExpenseBucket({
+    jenis: item.jenis,
+    kategori: item.kategori,
+    keterangan: item.nama_pengeluaran || item.keterangan_transaksi || item.keterangan || '',
+    karyawan_id: item.karyawan_id,
+    fromCashflow: Boolean(item.keterangan_transaksi)
+  })
+  if (bucket !== 'overhead_gaji') return false
+
+  if (item.karyawan_id && carwashCrewIds.has(String(item.karyawan_id))) {
+    return true
+  }
+
+  const katLow = String(item.kategori || '').toLowerCase()
+  const descLow = String(item.nama_pengeluaran || item.keterangan_transaksi || item.keterangan || '').toLowerCase()
+  if (descLow.includes('karyawan cuci') || descLow.includes('kru cuci')) {
+    return true
+  }
+
+  const isCrewSettlementDesc =
+    descLow.includes('pelunasan gaji') ||
+    descLow.includes('casbon') ||
+    descLow.includes('kasbon') ||
+    katLow.includes('gaji') ||
+    katLow.includes('casbon')
+
+  if (isCrewSettlementDesc && carwashCrewNames.size > 0) {
+    for (const rawName of carwashCrewNames) {
+      const cleanName = String(rawName || '').trim().toLowerCase()
+      if (!cleanName) continue
+      const escaped = cleanName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      if (new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`, 'i').test(descLow)) {
+        return true
+      }
+    }
+  }
+
+  return false
+}

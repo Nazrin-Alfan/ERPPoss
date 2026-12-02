@@ -390,6 +390,23 @@ export const isPindahSaldo = (item) => {
   )
 }
 
+export const isNonOperatingCashflow = (item) => {
+  if (!item) return false
+  if (isPindahSaldo(item)) return true
+  const j = String(item.jenis || '').toLowerCase().trim()
+  const k = String(item.kategori || '').toLowerCase().trim()
+  const ket = String(item.keterangan_transaksi || item.keterangan || item.nama_pengeluaran || '').toLowerCase().trim()
+  const src = String(item.id_sumber || '').toUpperCase().trim()
+  return (
+    j.includes('mutasi internal') ||
+    k.includes('prive') ||
+    k.includes('penarikan owner') ||
+    ket.includes('prive') ||
+    k.includes('pembatalan / void pos') ||
+    src.startsWith('CF-VOID-')
+  )
+}
+
 export const getLockedCategoriesForJenis = (jenis, masterCategories = [], customKategoriList = [], isIncome = false) => {
   const normJenis = normalizeJenis(jenis || '')
   const map = new Map()

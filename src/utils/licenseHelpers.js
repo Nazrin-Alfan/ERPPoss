@@ -40,6 +40,7 @@ export const GRACE_PERIOD_DAYS = 7
  */
 export const evaluateLicenseStatus = (licenseData) => {
   const expiryRaw = licenseData?.expires_at || licenseData?.valid_until
+  const rawStatus = String(licenseData?.status || '').trim().toUpperCase()
   const isTrial = Boolean(
     !licenseData ||
     !expiryRaw ||
@@ -49,6 +50,23 @@ export const evaluateLicenseStatus = (licenseData) => {
     licenseData?.is_trial === true ||
     licenseData?.features?.trial === true
   )
+
+  if (['REVOKED', 'SUSPENDED', 'EXPIRED', 'INACTIVE'].includes(rawStatus)) {
+    return {
+      status: 'EXPIRED',
+      isActive: false,
+      isGracePeriod: false,
+      isExpired: true,
+      isTrial,
+      daysRemaining: 0,
+      message: rawStatus === 'SUSPENDED'
+        ? 'Lisensi Ditangguhkan (Suspended)'
+        : rawStatus === 'REVOKED'
+          ? 'Lisensi Dicabut (Revoked)'
+          : 'Masa Aktif Lisensi Habis',
+      color: 'rose'
+    }
+  }
 
   if (!licenseData || !expiryRaw) {
     return {

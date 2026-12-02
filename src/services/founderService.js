@@ -24,19 +24,23 @@ export function calculateFounderPlatformMetrics({
   transactions = []
 }) {
   const totalTenants = tenants.length
-  const activeTenants = tenants.filter(t => t.is_active !== false && t.subscription_status !== 'SUSPENDED').length
+  const isTenantInactive = (t) => {
+    const statusUpper = String(t?.status || t?.subscription_status || 'ACTIVE').toUpperCase().trim()
+    return t?.is_active === false || ['SUSPENDED', 'ARCHIVED', 'INACTIVE'].includes(statusUpper)
+  }
+  const activeTenants = tenants.filter(t => !isTenantInactive(t)).length
   const suspendedTenants = totalTenants - activeTenants
 
   // GMV Platform (Total transaksi sukses dari seluruh tenant di sistem)
-  const validTx = transactions.filter(t => t && t.status !== 'Batal' && t.status !== 'Void' && t.status_bayar !== 'Batal')
+  const validTx = transactions.filter(t => t && t.status !== 'Batal' && t.status !== 'Void' && t.status_bayar !== 'Batal' && t.status_bayar !== 'Pending')
   const platformGMV = validTx.reduce((sum, t) => sum + (Number(t.total_tagihan || t.total_biaya) || 0), 0)
   const totalPlatformTransactions = validTx.length
 
   // Estimasi MRR (Monthly Recurring Revenue) platform
   const estimatedMRR = tenants.reduce((sum, t) => {
-    if (t.is_active === false || t.subscription_status === 'SUSPENDED') return sum
+    if (isTenantInactive(t)) return sum
     const planKey = (t.plan || 'BASIC').toUpperCase()
-    return sum + (PLAN_PRICING[planKey] || PLAN_PRICING.BASIC)
+    return sum + (PLAN_PRICING[planKey] ?? PLAN_PRICING.BASIC)
   }, 0)
 
   // Estimasi ARR (Annual Recurring Revenue)

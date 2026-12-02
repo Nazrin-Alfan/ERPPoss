@@ -428,7 +428,7 @@ describe('Enterprise Integrated CRM & Loyalty Engine', () => {
             plat_nomor: 'BK 1968 LNA',
             model: 'Fortuner GR',
             harga: 60000,
-            tanggal: `2026-09-2${i}`,
+            tanggal: new Date(Date.now() - i * 86400 * 1000).toISOString().slice(0, 10),
             tenant_id: DEFAULT_TENANT_ID
           }
         ])

@@ -344,10 +344,11 @@ export const calculateCashierDrawerStatus = ({
 
   if (Array.isArray(strukList)) {
     strukList.forEach((s) => {
-      if (!s || s.status_bayar === 'Batal' || s.status_bayar === 'Cancelled') return
+      const st = String(s?.status_bayar || '').trim().toLowerCase()
+      if (!s || st === 'batal' || st === 'cancelled' || st === 'pending') return
 
       const settleDate = (s.waktu_dibayar ? getLocalDateString(s.waktu_dibayar) : null) || s.tanggal
-      if (settleDate === targetDate || s.tanggal === targetDate) {
+      if (settleDate === targetDate) {
         const method = String(s.metode_bayar || '').toUpperCase().trim()
         const nCash = parseFloat(s.nominal_cash || 0)
         const nQris = parseFloat(s.nominal_qris || 0)

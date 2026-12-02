@@ -121,7 +121,7 @@ const Login = () => {
       return
     }
 
-    const effectiveSlug = (api.isCloud && !cleanIdentifier.includes('@') && !cleanIdentifier.includes('.'))
+    const effectiveSlug = (api.isCloud && !cleanIdentifier.includes('@'))
       ? (tenantSlug.trim() || null)
       : null
 
@@ -346,7 +346,7 @@ const Login = () => {
                 </div>
               </div>
 
-              {api.isCloud && identifier.trim() && !identifier.includes('@') && !identifier.includes('.') && (
+              {api.isCloud && identifier.trim() && !identifier.includes('@') && (
                 <div>
                   <label htmlFor="login-tenant-slug" className="block text-xs font-semibold uppercase tracking-wider text-muted mb-1.5">
                     Kode Toko (Khusus Staf Tanpa Email)

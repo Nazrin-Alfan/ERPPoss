@@ -63,29 +63,54 @@ export const staffService = {
   },
 
   async fetchCarwashWagesData({ tenantId = null, startDate, endDate } = {}) {
-    let cwQ = applyTenantFilter(supabase.from('carwash').select('*'), tenantId)
-    if (cwQ && typeof cwQ.neq === 'function') cwQ = cwQ.neq('status', 'Batal')
-    if (startDate && cwQ && typeof cwQ.gte === 'function') cwQ = cwQ.gte('tanggal', startDate)
-    if (endDate && cwQ && typeof cwQ.lte === 'function') cwQ = cwQ.lte('tanggal', endDate)
-    const { data: cwData, error: cwErr } = await cwQ
-    if (cwErr) throw cwErr
+    const fetchPaginated = async (buildQuery) => {
+      const all = []
+      let from = 0
+      const step = 1000
+      while (true) {
+        let q = buildQuery()
+        if (q && typeof q.order === 'function') q = q.order('id', { ascending: true })
+        const res = q && typeof q.range === 'function' ? await q.range(from, from + step - 1) : await q
+        if (res?.error) throw res.error
+        const rows = Array.isArray(res?.data) ? res.data : []
+        if (rows.length === 0) break
+        all.push(...rows)
+        if (rows.length < step || !q || typeof q.range !== 'function') break
+        from += step
+      }
+      return all
+    }
 
-    let cfQ = applyTenantFilter(supabase.from('cashflow').select('*'), tenantId)
-    if (startDate && cfQ && typeof cfQ.gte === 'function') cfQ = cfQ.gte('tanggal', startDate)
-    if (endDate && cfQ && typeof cfQ.lte === 'function') cfQ = cfQ.lte('tanggal', endDate)
-    const { data: cfData, error: cfErr } = await cfQ
-    if (cfErr) throw cfErr
+    const [cwRaw, cfData, expData] = await Promise.all([
+      fetchPaginated(() => {
+        let cwQ = applyTenantFilter(supabase.from('carwash').select('*'), tenantId)
+        if (cwQ && typeof cwQ.neq === 'function') cwQ = cwQ.neq('status', 'Batal')
+        if (startDate && cwQ && typeof cwQ.gte === 'function') cwQ = cwQ.gte('tanggal', startDate)
+        if (endDate && cwQ && typeof cwQ.lte === 'function') cwQ = cwQ.lte('tanggal', endDate)
+        return cwQ
+      }),
+      fetchPaginated(() => {
+        let cfQ = applyTenantFilter(supabase.from('cashflow').select('*'), tenantId)
+        if (startDate && cfQ && typeof cfQ.gte === 'function') cfQ = cfQ.gte('tanggal', startDate)
+        if (endDate && cfQ && typeof cfQ.lte === 'function') cfQ = cfQ.lte('tanggal', endDate)
+        return cfQ
+      }),
+      fetchPaginated(() => {
+        let expQ = applyTenantFilter(supabase.from('pengeluaran').select('*'), tenantId)
+        if (startDate && expQ && typeof expQ.gte === 'function') expQ = expQ.gte('tanggal', startDate)
+        if (endDate && expQ && typeof expQ.lte === 'function') expQ = expQ.lte('tanggal', endDate)
+        return expQ
+      })
+    ])
 
-    let expQ = applyTenantFilter(supabase.from('pengeluaran').select('*'), tenantId)
-    if (startDate && expQ && typeof expQ.gte === 'function') expQ = expQ.gte('tanggal', startDate)
-    if (endDate && expQ && typeof expQ.lte === 'function') expQ = expQ.lte('tanggal', endDate)
-    const { data: expData, error: expErr } = await expQ
-    if (expErr) throw expErr
+    const carwashWagesList = cwRaw.filter(
+      (cw) => !['batal', 'cancelled', 'pending', 'antri', 'antrean'].includes(String(cw?.status || '').trim().toLowerCase())
+    )
 
     return {
-      carwashWagesList: Array.isArray(cwData) ? cwData : [],
-      cashflowList: Array.isArray(cfData) ? cfData : [],
-      pengeluaranList: Array.isArray(expData) ? expData : []
+      carwashWagesList,
+      cashflowList: cfData,
+      pengeluaranList: expData
     }
   }
 }

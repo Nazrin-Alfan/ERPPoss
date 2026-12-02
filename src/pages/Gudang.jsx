@@ -411,7 +411,7 @@ export default function Gudang() {
           jumlah_masuk: qtyVal,
           harga_satuan: costVal,
           total_harga: totalAmount,
-          tanggal: new Date().toISOString().split('T')[0]
+          tanggal: new Date().toLocaleDateString('en-CA')
         })
 
       if (bmErr) throw bmErr
@@ -444,7 +444,7 @@ export default function Gudang() {
 
     try {
       const selisih = realQtyNum - (parseFloat(opnameTarget.stok) || 0)
-      const opnameQuery = opnameTarget.id
+      let opnameQuery = opnameTarget.id
         ? supabase.from('stok_barang').update({
             stok: realQtyNum,
             stok_akhir: realQtyNum,
@@ -455,6 +455,10 @@ export default function Gudang() {
             stok_akhir: realQtyNum,
             updated_at: new Date().toISOString()
           }).eq('id_bahan_baku', opnameTarget.id_barang)
+
+      if (activeTenant?.id && typeof opnameQuery.eq === 'function') {
+        opnameQuery = opnameQuery.eq('tenant_id', activeTenant.id)
+      }
 
       const { error: updErr } = await opnameQuery
 

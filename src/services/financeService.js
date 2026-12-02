@@ -45,7 +45,7 @@ export const financeService = {
   },
 
   async fetchPocketBalances(tenantId = null) {
-    let query = supabase.from('v_pocket_balances').select('id, pos, label, tipe, saldo, is_active')
+    let query = supabase.from('v_pocket_balances').select('id, pos, label, tipe, opening_balance, current_balance, is_active')
     if (tenantId && query && typeof query.eq === 'function') {
       query = query.eq('tenant_id', tenantId)
     }
@@ -53,7 +53,7 @@ export const financeService = {
     if (!error && Array.isArray(data)) {
       return data
     }
-    let fb = supabase.from('pos_balances').select('id, pos, label, tipe, saldo, is_active')
+    let fb = supabase.from('pos_balances').select('id, pos, label, tipe, balance, is_active')
     if (tenantId && fb && typeof fb.eq === 'function') {
       fb = fb.eq('tenant_id', tenantId)
     }

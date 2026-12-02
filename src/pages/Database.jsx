@@ -88,9 +88,8 @@ export const TABLES_METADATA = {
       { name: 'keterangan_transaksi', label: 'Keterangan Transaksi', type: 'text', required: true },
       { name: 'pemasukan', label: 'Pemasukan', type: 'number' },
       { name: 'pengeluaran', label: 'Pengeluaran', type: 'number' },
-      { name: 'saldo_cash', label: 'Saldo Cash', type: 'number' },
-      { name: 'saldo_rekening_y', label: 'Saldo Rekening Y', type: 'number' },
-      { name: 'saldo_rekening_n', label: 'Saldo Rekening N', type: 'number' }
+      { name: 'pos', label: 'Pos / Kantong', type: 'text' },
+      { name: 'saldo_kas', label: 'Saldo Kas', type: 'number' }
     ]
   },
   stok_barang: {
@@ -308,6 +307,9 @@ const DatabaseManager = () => {
     try {
       const meta = TABLES_METADATA[selectedTable]
       let query = supabase.from(selectedTable).select('*', { count: 'exact' })
+      if (activeTenant?.id && selectedTable !== 'tenants' && typeof query.eq === 'function') {
+        query = query.eq('tenant_id', activeTenant.id)
+      }
       
       // Apply monthly date filter if the table has a dateField and selectedMonth !== 'Semua'
       if (meta.dateField && selectedMonth !== 'Semua') {
@@ -351,7 +353,7 @@ const DatabaseManager = () => {
 
   useEffect(() => {
     fetchTableData()
-  }, [selectedTable, selectedMonth, currentPage, sortColumn, sortAscending])
+  }, [selectedTable, selectedMonth, currentPage, sortColumn, sortAscending, activeTenant?.id])
 
   // Export Table Data to CSV bypassing pagination
   const handleExportCSV = async () => {
@@ -366,6 +368,9 @@ const DatabaseManager = () => {
       
       while (true) {
         let query = supabase.from(selectedTable).select('*')
+        if (activeTenant?.id && selectedTable !== 'tenants' && typeof query.eq === 'function') {
+          query = query.eq('tenant_id', activeTenant.id)
+        }
         
         // Apply monthly date filter
         if (meta.dateField && selectedMonth !== 'Semua') {
@@ -478,10 +483,14 @@ const DatabaseManager = () => {
     setError('')
     setSuccess('')
     try {
-      const { error: err } = await supabase
+      let delQ = supabase
         .from(selectedTable)
         .delete()
         .eq(keyToMatch, idVal)
+      if (activeTenant?.id && selectedTable !== 'tenants' && typeof delQ.eq === 'function') {
+        delQ = delQ.eq('tenant_id', activeTenant.id)
+      }
+      const { error: err } = await delQ
       
       if (err) throw err
       
@@ -531,6 +540,9 @@ const DatabaseManager = () => {
         } else {
           updateQuery = updateQuery.eq(meta.keyField, formData[meta.keyField])
         }
+        if (activeTenant?.id && selectedTable !== 'tenants' && typeof updateQuery.eq === 'function') {
+          updateQuery = updateQuery.eq('tenant_id', activeTenant.id)
+        }
         const { error: err } = await updateQuery
         if (err) throw err
         setSuccess('Data berhasil diperbarui!')
@@ -538,6 +550,9 @@ const DatabaseManager = () => {
         // If the keyField is auto/readOnly, remove it from submitData so Postgres generates it
         if (meta.keyField && meta.columns.find(c => c.name === meta.keyField)?.readOnly) {
           delete submitData[meta.keyField]
+        }
+        if (activeTenant?.id && selectedTable !== 'tenants' && !submitData.tenant_id) {
+          submitData.tenant_id = activeTenant.id
         }
         
         const { error: err } = await supabase
