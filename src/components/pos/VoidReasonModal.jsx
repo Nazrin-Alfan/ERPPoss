@@ -127,6 +127,7 @@ export default function VoidReasonModal({ isOpen, onClose, onConfirm, transactio
               </label>
               <textarea
                 rows={3}
+                maxLength={500}
                 required
                 placeholder="Jelaskan alasan nota ini dibatalkan secara detail..."
                 value={customReason}

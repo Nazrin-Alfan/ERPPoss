@@ -764,6 +764,7 @@ export default function ReceiptCustomizer() {
                   ref={waTextareaRef}
                   data-testid="wa-template-editor"
                   rows={11}
+                  maxLength={1000}
                   value={activeWaTemplateValue}
                   onChange={(e) => handleChange(activeWaField, e.target.value)}
                   placeholder="Tulis template pesan WhatsApp di sini..."
@@ -879,6 +880,7 @@ export default function ReceiptCustomizer() {
                 </p>
                 <textarea
                   rows={3}
+                  maxLength={1000}
                   value={config.paymentDisclaimer || ''}
                   onChange={(e) => handleChange('paymentDisclaimer', e.target.value)}
                   placeholder="Contoh: Terima kasih atas kepercayaan Anda..."
@@ -947,6 +949,7 @@ export default function ReceiptCustomizer() {
                 </p>
                 <textarea
                   rows={3}
+                  maxLength={1000}
                   value={config.orderDisclaimer || ''}
                   onChange={(e) => handleChange('orderDisclaimer', e.target.value)}
                   placeholder="Contoh: Simpan bukti ini sebagai tanda terima sah..."
@@ -1110,6 +1113,7 @@ export default function ReceiptCustomizer() {
                     <MapPin size={14} className="absolute left-3 top-3 text-muted-dark" />
                     <textarea
                       rows={2}
+                      maxLength={1000}
                       value={config.storeAddress}
                       onChange={(e) => handleChange('storeAddress', e.target.value)}
                       placeholder="Contoh: Jl. Boulevard Raya Blok A No. 12, Jakarta"

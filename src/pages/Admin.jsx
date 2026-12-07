@@ -3537,6 +3537,7 @@ const Admin = () => {
                     placeholder="Tulis detail menu..."
                     value={menuForm.deskripsi}
                     onChange={(e) => setMenuForm(prev => ({ ...prev, deskripsi: e.target.value }))}
+                    maxLength={1000}
                     className="w-full bg-subsurface border border-border rounded-lg py-2 px-3 text-foreground text-sm h-16 focus:outline-none"
                   />
                 </div>

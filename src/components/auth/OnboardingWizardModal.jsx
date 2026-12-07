@@ -373,6 +373,7 @@ export default function OnboardingWizardModal({
                     <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark pointer-events-none" />
                     <input
                       type="text"
+                      maxLength={120}
                       placeholder="Contoh: Budi Santoso"
                       value={ownerName}
                       onChange={(e) => setOwnerName(e.target.value)}
@@ -389,6 +390,7 @@ export default function OnboardingWizardModal({
                     <Store size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark pointer-events-none" />
                     <input
                       type="text"
+                      maxLength={120}
                       placeholder="Contoh: Berkah Carwash & Cafe"
                       value={storeName}
                       onChange={(e) => setStoreName(e.target.value)}
@@ -438,6 +440,7 @@ export default function OnboardingWizardModal({
                     <Phone size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark pointer-events-none" />
                     <input
                       type="text"
+                      maxLength={30}
                       placeholder="0812-3456-7890"
                       value={storePhone}
                       onChange={(e) => setStorePhone(e.target.value)}
@@ -478,6 +481,7 @@ export default function OnboardingWizardModal({
                   <MapPin size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark pointer-events-none" />
                   <input
                     type="text"
+                    maxLength={500}
                     placeholder="Jl. Ringroad No. 88, Medan"
                     value={storeAddress}
                     onChange={(e) => setStoreAddress(e.target.value)}
@@ -549,6 +553,7 @@ export default function OnboardingWizardModal({
                     <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                       <input
                         type="text"
+                        maxLength={120}
                         placeholder="Nama paket (mis: Cuci Salju)"
                         value={row.nama_paket}
                         onChange={(e) => updateRow(setCarwashRows, idx, 'nama_paket', e.target.value)}
@@ -593,6 +598,7 @@ export default function OnboardingWizardModal({
                     <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                       <input
                         type="text"
+                        maxLength={120}
                         placeholder="Nama menu (mis: Es Kopi Susu)"
                         value={row.nama_menu}
                         onChange={(e) => updateRow(setCafeRows, idx, 'nama_menu', e.target.value)}
@@ -651,6 +657,7 @@ export default function OnboardingWizardModal({
                   <div key={idx} className="grid grid-cols-12 gap-2 items-center">
                     <input
                       type="text"
+                      maxLength={120}
                       placeholder="Nama bahan (mis: Biji Kopi / Shampo)"
                       value={row.nama_barang}
                       onChange={(e) => updateRow(setStockRows, idx, 'nama_barang', e.target.value)}
@@ -716,6 +723,7 @@ export default function OnboardingWizardModal({
                   <UserCheck size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark pointer-events-none" />
                   <input
                     type="text"
+                    maxLength={120}
                     placeholder="Misal: Doni"
                     value={cashierName}
                     onChange={(e) => setCashierName(e.target.value)}
@@ -733,6 +741,7 @@ export default function OnboardingWizardModal({
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark text-sm pointer-events-none">@</span>
                     <input
                       type="text"
+                      maxLength={80}
                       placeholder="kasir1"
                       value={cashierUsername}
                       onChange={(e) => setCashierUsername(e.target.value)}
@@ -751,6 +760,7 @@ export default function OnboardingWizardModal({
                       type="password"
                       placeholder="Minimal 8 karakter"
                       minLength={8}
+                      maxLength={128}
                       autoComplete="new-password"
                       value={cashierPin}
                       onChange={(e) => setCashierPin(e.target.value)}

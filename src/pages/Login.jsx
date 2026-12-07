@@ -321,6 +321,7 @@ const Login = () => {
                     name="identifier"
                     type="text"
                     autoComplete="username"
+                    maxLength={254}
                     placeholder="owner@tokoanda.com atau kasir1.kode-toko"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
@@ -349,6 +350,7 @@ const Login = () => {
                     name="password"
                     type="password"
                     autoComplete="current-password"
+                    maxLength={128}
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -370,6 +372,7 @@ const Login = () => {
                       name="tenantSlug"
                       type="text"
                       autoComplete="organization"
+                      maxLength={100}
                       placeholder="Misal: berkah-auto-wash"
                       value={tenantSlug}
                       onChange={(e) => setTenantSlug(e.target.value)}
@@ -407,6 +410,7 @@ const Login = () => {
                   id="reg-tenant-name"
                   type="text"
                   autoComplete="organization"
+                  maxLength={120}
                   placeholder="Contoh: Berkah Auto & Cafe"
                   value={regTenantName}
                   onChange={(e) => setRegTenantName(e.target.value)}
@@ -494,6 +498,7 @@ const Login = () => {
                       id="reg-nama"
                       type="text"
                       autoComplete="name"
+                      maxLength={120}
                       placeholder="Budi Santoso"
                       value={regNama}
                       onChange={(e) => setRegNama(e.target.value)}
@@ -513,6 +518,7 @@ const Login = () => {
                       id="reg-email"
                       type="email"
                       autoComplete="email"
+                      maxLength={254}
                       placeholder="budi@autoclean.com"
                       value={regEmail}
                       onChange={(e) => setRegEmail(e.target.value)}
@@ -533,6 +539,7 @@ const Login = () => {
                       type="password"
                       autoComplete="new-password"
                       minLength={8}
+                      maxLength={128}
                       placeholder="••••••••"
                       value={regPassword}
                       onChange={(e) => setRegPassword(e.target.value)}

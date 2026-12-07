@@ -1173,6 +1173,7 @@ const CRM = () => {
                       rows={2}
                       value={preferenceNoteInput}
                       onChange={(e) => setPreferenceNoteInput(e.target.value)}
+                      maxLength={1000}
                       placeholder="Contoh: AC jangan disemprot parfum cair, velg cat doff hati-hati chemical keras..."
                       className="w-full px-3 py-2 bg-subsurface border border-border rounded-lg text-xs text-foreground focus:outline-none focus:border-ring resize-none"
                     />
@@ -1298,6 +1299,7 @@ const CRM = () => {
                     setCustomMessageBody(e.target.value)
                     recompileMessage(e.target.value)
                   }}
+                  maxLength={1000}
                   className="w-full p-2.5 bg-subsurface border border-border rounded-xl text-xs text-foreground focus:outline-none focus:border-ring font-mono resize-none"
                 />
               </div>
@@ -1560,6 +1562,7 @@ const CRM = () => {
                       rows={2}
                       value={editRewardDescription}
                       onChange={(e) => setEditRewardDescription(e.target.value)}
+                      maxLength={1000}
                       placeholder="Contoh: Tunjukkan kupon stamp ke kasir saat mobil selesai dicuci."
                       className="w-full px-3 py-2 bg-subsurface border border-border rounded-xl text-xs text-foreground focus:outline-none focus:border-ring resize-none"
                     />

@@ -232,6 +232,7 @@ export default function ShiftClosingModal({
                 </label>
                 <textarea
                   rows={2}
+                  maxLength={1000}
                   placeholder="Tulis catatan penutupan kasir atau penjelasan jika ada selisih..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}

@@ -3622,6 +3622,7 @@ const Finance = () => {
                     placeholder="Contoh: Beli sabun cuci mobil, bayar tagihan listrik, servis kompresor..."
                     value={expenseForm.keterangan}
                     onChange={(e) => setExpenseForm(prev => ({ ...prev, keterangan: e.target.value }))}
+                    maxLength={1000}
                     className="w-full bg-subsurface border border-border rounded-lg py-2 px-3 text-foreground text-sm h-16 placeholder:text-muted-dark focus:outline-none focus:border-destructive"
                   />
                 </div>

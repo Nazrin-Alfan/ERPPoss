@@ -117,6 +117,7 @@ export default function ResetPassword() {
                 onChange={(e) => setNewPassword(e.target.value)}
                 placeholder="Minimal 8 karakter"
                 minLength={8}
+                maxLength={128}
                 autoComplete="new-password"
                 className="w-full min-h-[44px] bg-subsurface border border-border rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-foreground placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20"
                 required
@@ -131,6 +132,7 @@ export default function ResetPassword() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Ulangi kata sandi baru"
                 minLength={8}
+                maxLength={128}
                 autoComplete="new-password"
                 className="w-full min-h-[44px] bg-subsurface border border-border rounded-xl px-3.5 py-2.5 text-base sm:text-sm text-foreground placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20"
                 required

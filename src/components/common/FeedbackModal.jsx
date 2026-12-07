@@ -218,6 +218,7 @@ const FeedbackModal = ({ isOpen, onClose }) => {
               <textarea
                 id="beta-feedback-message"
                 rows={4}
+                maxLength={2000}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder="Ceritakan kendala yang dialami atau fitur yang Anda butuhkan..."

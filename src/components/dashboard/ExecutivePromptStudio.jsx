@@ -893,6 +893,7 @@ export function ExecutivePromptStudio({
 
             <textarea
               rows={3}
+              maxLength={4000}
               value={customInstruction}
               onChange={(e) => setCustomInstruction(e.target.value)}
               placeholder="Contoh: Analisis data di bawah ini, tunjukkan 3 kelemahan terbesar bulan ini dan bagaimana cara menaikkan margin laba bersih..."

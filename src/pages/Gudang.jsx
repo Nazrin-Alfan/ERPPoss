@@ -1404,6 +1404,7 @@ export default function Gudang() {
                 <textarea
                   value={opnameCatatan}
                   onChange={(e) => setOpnameCatatan(e.target.value)}
+                  maxLength={1000}
                   placeholder="Misal: Tumpah, susut, atau koreksi hitung..."
                   rows={2}
                   className="w-full px-3 py-2 bg-subsurface border border-border rounded-xl text-foreground focus:outline-none focus:border-ring"

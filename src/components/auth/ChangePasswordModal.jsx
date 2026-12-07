@@ -220,6 +220,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
                 value={currentPassword}
                 onChange={(e) => setCurrentPassword(e.target.value)}
                 required
+                maxLength={128}
                 autoComplete="current-password"
                 className="w-full min-h-[44px] pl-9 pr-11 py-2.5 bg-subsurface border border-border rounded-xl text-foreground text-base sm:text-sm placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 transition"
               />
@@ -250,6 +251,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
                 minLength={8}
+                maxLength={128}
                 autoComplete="new-password"
                 className="w-full min-h-[44px] pl-9 pr-11 py-2.5 bg-subsurface border border-border rounded-xl text-foreground text-base sm:text-sm placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 transition"
               />
@@ -290,6 +292,7 @@ export default function ChangePasswordModal({ isOpen, onClose }) {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 minLength={8}
+                maxLength={128}
                 autoComplete="new-password"
                 className="w-full min-h-[44px] pl-9 pr-11 py-2.5 bg-subsurface border border-border rounded-xl text-foreground text-base sm:text-sm placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 transition"
               />

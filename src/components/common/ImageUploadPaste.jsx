@@ -22,10 +22,14 @@ export default function ImageUploadPaste({
   const fileInputRef = useRef(null)
   const dropZoneRef = useRef(null)
 
-  // Validasi tipe mime
+  // Validasi tipe mime ketat (tolak video/dokumen walau ekstensi diubah menjadi .jpg)
   const isAllowedType = (file) => {
     const validTypes = ['image/png', 'image/jpeg', 'image/jpg']
-    return validTypes.includes(file.type) || /\.(png|jpe?g)$/i.test(file.name || '')
+    const mime = String(file?.type || '').toLowerCase().trim()
+    if (mime) {
+      return validTypes.includes(mime)
+    }
+    return /\.(png|jpe?g)$/i.test(file?.name || '')
   }
 
   // Kompresi gambar via Canvas di browser
@@ -35,6 +39,7 @@ export default function ImageUploadPaste({
     // 1. Validasi jenis file
     if (!isAllowedType(file)) {
       setErrorMsg('Format file tidak didukung! Harap gunakan file gambar PNG atau JPG/JPEG.')
+      if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
 
@@ -42,12 +47,21 @@ export default function ImageUploadPaste({
     const maxBytes = maxSizeMB * 1024 * 1024
     if (file.size > maxBytes) {
       setErrorMsg(`Ukuran file terlalu besar (${(file.size / (1024 * 1024)).toFixed(1)}MB)! Maksimal ukuran file adalah ${maxSizeMB}MB.`)
+      if (fileInputRef.current) fileInputRef.current.value = ''
       return
     }
 
     const reader = new FileReader()
+    reader.onerror = () => {
+      setErrorMsg('File bukan gambar PNG/JPG yang valid atau rusak.')
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
     reader.onload = (e) => {
       const img = new Image()
+      img.onerror = () => {
+        setErrorMsg('File bukan gambar PNG/JPG yang valid atau rusak.')
+        if (fileInputRef.current) fileInputRef.current.value = ''
+      }
       img.onload = () => {
         // Resize canvas max 500x500px agar super ringan di POS dan database
         const maxDim = 500
@@ -72,9 +86,17 @@ export default function ImageUploadPaste({
         const ctx = canvas.getContext('2d')
         ctx.drawImage(img, 0, 0, width, height)
 
-        // Output kualitas optimal 0.85
+        // Output kualitas optimal 0.85, dengan fallback JPEG jika > 480 KB agar aman terhadap batas DB 512 KB
         const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg'
-        const compressedBase64 = canvas.toDataURL(outputType, 0.85)
+        let compressedBase64 = canvas.toDataURL(outputType, 0.85)
+        if (compressedBase64.length > 480000) {
+          compressedBase64 = canvas.toDataURL('image/jpeg', 0.78)
+        }
+        if (compressedBase64.length > 500000) {
+          setErrorMsg('Hasil kompresi gambar masih terlalu besar (maks 500 KB). Pilih gambar yang lebih ringan.')
+          if (fileInputRef.current) fileInputRef.current.value = ''
+          return
+        }
 
         // Estimasi ukuran dalam KB
         const sizeInKb = Math.round((compressedBase64.length * 3) / 4 / 1024)

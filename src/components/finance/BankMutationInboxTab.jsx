@@ -985,6 +985,7 @@ export default function BankMutationInboxTab({
                 </label>
                 <textarea
                   rows={5}
+                  maxLength={1000}
                   value={simHtml}
                   onChange={(e) => setSimHtml(e.target.value)}
                   className="w-full bg-subsurface border border-border rounded-xl p-3 text-xs text-foreground font-mono focus:outline-none focus:border-ring"

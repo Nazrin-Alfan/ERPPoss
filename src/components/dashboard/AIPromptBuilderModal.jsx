@@ -400,6 +400,7 @@ export default function AIPromptBuilderModal({
                 <textarea
                   value={customQuestion}
                   onChange={(e) => setCustomQuestion(e.target.value)}
+                  maxLength={4000}
                   placeholder="Contoh: Tolong bandingkan profitabilitas menu cafe terlaris vs menu yang jarang laku, lalu buatkan strategi bundling kombo dengan paket cuci mobil..."
                   rows={4}
                   className="w-full bg-subsurface border border-border rounded-xl p-3 text-base sm:text-xs text-foreground placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 transition-all font-sans leading-relaxed"

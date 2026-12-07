@@ -151,6 +151,7 @@ export default function CoOwnerInviteCard({ activeTenant, profile }) {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
+            maxLength={254}
             placeholder="partner@gmail.com"
             required
             className="w-full bg-subsurface border border-border rounded-lg py-2 pl-9 pr-3 text-foreground text-xs sm:text-sm font-mono focus:outline-none focus:border-ring"

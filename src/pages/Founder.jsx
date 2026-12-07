@@ -1059,6 +1059,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
                 <input
                   type="text"
                   required
+                  maxLength={120}
                   placeholder="Contoh: Barbershop & Cuci Mobil Express"
                   value={createForm.storeName}
                   onChange={(e) => setCreateForm({ ...createForm, storeName: e.target.value })}
@@ -1071,6 +1072,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
                   <label className="block text-muted font-semibold mb-1">Nama Pemilik (Owner)</label>
                   <input
                     type="text"
+                    maxLength={120}
                     placeholder="Nama Lengkap"
                     value={createForm.ownerName}
                     onChange={(e) => setCreateForm({ ...createForm, ownerName: e.target.value })}
@@ -1082,6 +1084,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
                   <input
                     type="email"
                     required
+                    maxLength={254}
                     placeholder="email@owner.com"
                     value={createForm.ownerEmail}
                     onChange={(e) => setCreateForm({ ...createForm, ownerEmail: e.target.value })}
@@ -1094,6 +1097,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
                 <label className="block text-muted font-semibold mb-1">Nomor WhatsApp / Telepon Owner (Opsional)</label>
                 <input
                   type="tel"
+                  maxLength={30}
                   placeholder="Contoh: 081234567890"
                   value={createForm.telepon}
                   onChange={(e) => setCreateForm({ ...createForm, telepon: e.target.value })}
