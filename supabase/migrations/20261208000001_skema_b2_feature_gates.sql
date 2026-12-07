@@ -9,13 +9,19 @@
 BEGIN;
 
 -- ------------------------------------------------------------------------------
--- 1. Backfill empty features JSONB on existing tenant_licenses
+-- 1. Backfill missing Skema B2 feature keys on existing tenant_licenses
 -- ------------------------------------------------------------------------------
 UPDATE public.tenant_licenses tl
-SET features = p.features,
+SET features = (
+        SELECT p.features
+        FROM public.fn_resolve_tier_profile(
+            COALESCE(NULLIF(BTRIM(tl.plan), ''), NULLIF(BTRIM(tl.tier), ''), 'pro')
+        ) p
+    ) || COALESCE(tl.features, '{}'::jsonb),
     updated_at = NOW()
-FROM LATERAL public.fn_resolve_tier_profile(COALESCE(NULLIF(BTRIM(tl.plan), ''), NULLIF(BTRIM(tl.tier), ''), 'pro')) p
-WHERE tl.features IS NULL OR tl.features = '{}'::jsonb;
+WHERE tl.features IS NULL
+   OR NOT (tl.features ? 'pos')
+   OR NOT (tl.features ? 'open_bill');
 
 -- ------------------------------------------------------------------------------
 -- 2. Reusable Fail-Closed Feature Gate Helper
@@ -78,8 +84,8 @@ BEGIN
     END IF;
 
     v_features := v_lic.features;
-    IF v_features IS NULL OR v_features = '{}'::jsonb THEN
-        SELECT p.features INTO v_features
+    IF v_features IS NULL OR NOT (v_features ? p_feature) THEN
+        SELECT p.features || COALESCE(v_features, '{}'::jsonb) INTO v_features
         FROM public.fn_resolve_tier_profile(COALESCE(NULLIF(BTRIM(v_lic.plan), ''), NULLIF(BTRIM(v_lic.tier), ''), 'pro')) p;
     END IF;
 
@@ -203,7 +209,7 @@ BEGIN
           AND (COALESCE(tl.expires_at, tl.valid_until) IS NULL OR COALESCE(tl.expires_at, tl.valid_until) + INTERVAL '7 days' >= NOW())
           AND COALESCE(
               (CASE
-                  WHEN tl.features IS NULL OR tl.features = '{}'::jsonb THEN (SELECT p.features FROM public.fn_resolve_tier_profile(COALESCE(tl.plan, tl.tier, 'pro')) p)
+                  WHEN tl.features IS NULL OR NOT (tl.features ? 'multi_branch') THEN (SELECT p.features || COALESCE(tl.features, '{}'::jsonb) FROM public.fn_resolve_tier_profile(COALESCE(tl.plan, tl.tier, 'pro')) p)
                   ELSE tl.features
               END ->> 'multi_branch')::boolean,
               FALSE
