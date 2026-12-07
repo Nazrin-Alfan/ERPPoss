@@ -968,7 +968,10 @@ export class AIContextBuilder {
    */
   buildMarkdownPrompt() {
     const { role, scopeDesc, specificDeliverables, isHybrid, isCafe, isCarwash } = this.getPersonaDirectives()
-    const presetObj = STRATEGY_PRESETS.find((p) => p.id === this.presetId)
+    const presetSource = (this.tenantBusinessType === 'CAFE' || this.tenantBusinessType === 'CARWASH')
+      ? getAdaptedPresets(this.tenantBusinessType)
+      : STRATEGY_PRESETS
+    const presetObj = presetSource.find((p) => p.id === this.presetId) || STRATEGY_PRESETS.find((p) => p.id === this.presetId)
     const presetTitle = presetObj ? presetObj.title : (this.presetId === 'CUSTOM' ? 'Pertanyaan Kustom Manajemen' : 'Konsultasi Eksekutif')
 
     const fin = this.metrics.financial || {}

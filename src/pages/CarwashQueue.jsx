@@ -54,7 +54,7 @@ const CarwashQueue = () => {
   const [updatingId, setUpdatingId] = useState(null)
   const [queueError, setQueueError] = useState('')
 
-  const fetchQueue = useCallback(async () => {
+  const fetchQueue = useCallback(async (isCancelled = () => false) => {
     setLoading(true)
     try {
       let query = supabase
@@ -95,7 +95,7 @@ const CarwashQueue = () => {
 
       if (error) {
         console.error('Error fetching carwash queue:', error)
-        setQueue([])
+        if (!isCancelled()) setQueue([])
         return
       }
 
@@ -129,6 +129,7 @@ const CarwashQueue = () => {
         }))
       }
 
+      if (isCancelled()) return
       setQueue(formattedData)
 
       // Auto-switch tab to Selesai if there are no pending cars, but completed cars exist
@@ -139,21 +140,26 @@ const CarwashQueue = () => {
       }
     } catch (err) {
       console.error('Unexpected error in fetchQueue:', err)
-      setQueue([])
+      if (!isCancelled()) setQueue([])
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }, [selectedDate, activeTenant?.id])
 
   // Real-time subscription scoped by tenant_id + 250ms debounce
   useEffect(() => {
-    fetchQueue()
-    return subscribeCarwashQueueRealtime({
+    let cancelled = false
+    fetchQueue(() => cancelled)
+    const unsubscribe = subscribeCarwashQueueRealtime({
       client: supabase,
       tenantId: activeTenant?.id || null,
-      onChange: fetchQueue,
+      onChange: () => fetchQueue(() => cancelled),
       debounceMs: 250
     })
+    return () => {
+      cancelled = true
+      if (typeof unsubscribe === 'function') unsubscribe()
+    }
   }, [fetchQueue, activeTenant?.id])
 
   const isUuidVal = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val)
@@ -278,7 +284,8 @@ const CarwashQueue = () => {
   })
 
   const readyQueue = queue.filter(item => {
-    const isReady = item.statusPengerjaan === 'Siap Diambil' || item.statusBayar === 'Selesai'
+    const isStillActiveInWashOrWait = item.statusPengerjaan === 'Menunggu' || item.statusPengerjaan === 'Antre' || item.statusPengerjaan === 'Sedang Dicuci'
+    const isReady = item.statusPengerjaan === 'Siap Diambil' || (item.statusBayar === 'Selesai' && !isStillActiveInWashOrWait)
     const matchesSearch = !searchQuery || 
       (item.platNomor || '').toLowerCase().includes(searchQuery.toLowerCase()) || 
       (item.paket || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -767,68 +774,6 @@ const CarwashQueue = () => {
                 {selesaiItems.length}
               </span>
             </button>
-          </div>
-
-          {queueError && (
-        <div role="alert" className="bg-destructive-bg border border-destructive/30 text-destructive px-4 py-3 rounded-xl text-xs font-medium flex items-center justify-between gap-2">
-          <span>{queueError}</span>
-          <button type="button" onClick={() => setQueueError('')} className="underline text-[11px]">Tutup</button>
-        </div>
-      )}
-
-      {/* Filter and Search Section */}
-          <div className="bg-surface p-3.5 rounded-2xl flex flex-col md:flex-row justify-between gap-3 border border-border shadow-xs">
-            {/* Kehadiran Filter (Tunggu / Tinggal) */}
-            <div className="overflow-x-auto no-scrollbar max-w-full self-start">
-              <div className="flex bg-subsurface p-1 rounded-xl border border-border flex-nowrap">
-                <button
-                  type="button"
-                  onClick={() => setFilterType('ALL')}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                    filterType === 'ALL'
-                      ? 'bg-primary text-primary-foreground shadow-xs'
-                      : 'text-muted hover:text-foreground'
-                  }`}
-                >
-                  Semua ({queue.filter((q) => q.statusBayar === statusTab).length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterType('TUNGGU')}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                    filterType === 'TUNGGU'
-                      ? 'bg-primary text-primary-foreground shadow-xs'
-                      : 'text-muted hover:text-foreground'
-                  }`}
-                >
-                  Ditunggu ({queue.filter((q) => q.kehadiran === 'TUNGGU' && q.statusBayar === statusTab).length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFilterType('TINGGAL')}
-                  className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                    filterType === 'TINGGAL'
-                      ? 'bg-primary text-primary-foreground shadow-xs'
-                      : 'text-muted hover:text-foreground'
-                  }`}
-                >
-                  Ditinggal ({queue.filter((q) => q.kehadiran === 'TINGGAL' && q.statusBayar === statusTab).length})
-                </button>
-              </div>
-            </div>
-
-            {/* Search Input */}
-            <div className="relative md:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-dark pointer-events-none" size={15} />
-              <input
-                type="text"
-                aria-label="Cari plat nomor, paket, atau kru"
-                placeholder="Cari plat nomor, paket, atau kru..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full min-h-[44px] pl-10 pr-4 py-2 bg-subsurface border border-border-hover rounded-xl text-foreground placeholder:text-muted-dark focus:outline-none focus:border-border-active focus:ring-2 focus:ring-ring/20 text-base transition-colors"
-              />
-            </div>
           </div>
 
           {/* Queue Card Grid / Empty State */}

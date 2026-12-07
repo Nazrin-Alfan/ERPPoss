@@ -21,10 +21,17 @@ import { ROLES, getRoleLandingRoute } from '../constants/roles'
 
 const GOOGLE_AUTH_ENABLED = import.meta.env?.VITE_GOOGLE_AUTH_ENABLED !== 'false'
 
-const resolvePostLoginRoute = (profile, userTenants = []) =>
-  getRoleLandingRoute(profile?.role || ROLES.KASIR, {
+const resolvePostLoginRoute = (profile, userTenants = [], selectedPlan = null, selectedCycle = null) => {
+  const role = profile?.role || ROLES.KASIR
+  if (selectedPlan && (role === ROLES.OWNER || role === ROLES.SUPER_ADMIN)) {
+    const cleanPlan = encodeURIComponent(selectedPlan)
+    const cycleQuery = selectedCycle ? `&cycle=${encodeURIComponent(selectedCycle)}` : ''
+    return `/admin?tab=license&plan=${cleanPlan}${cycleQuery}`
+  }
+  return getRoleLandingRoute(role, {
     tenantCount: Array.isArray(userTenants) ? userTenants.length : 1
   })
+}
 
 const GoogleIcon = () => (
   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
@@ -49,6 +56,8 @@ const Login = () => {
   } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
+  const selectedPlan = searchParams.get('plan')
+  const selectedCycle = searchParams.get('cycle')
 
   // 'login' | 'register'
   const [activeTab, setActiveTab] = useState(() =>
@@ -92,9 +101,9 @@ const Login = () => {
 
   useEffect(() => {
     if (!authLoading && user && profile && !loading && !successMsg && !oauthError) {
-      navigate(resolvePostLoginRoute(profile, userTenants), { replace: true })
+      navigate(resolvePostLoginRoute(profile, userTenants, selectedPlan, selectedCycle), { replace: true })
     }
-  }, [authLoading, user, profile, userTenants, loading, successMsg, oauthError, navigate])
+  }, [authLoading, user, profile, userTenants, loading, successMsg, oauthError, navigate, selectedPlan, selectedCycle])
 
   const switchTab = (tab) => {
     setActiveTab(tab)
@@ -104,7 +113,7 @@ const Login = () => {
   }
 
   const routeAfterLogin = (res) => {
-    navigate(resolvePostLoginRoute(res.profile, res.userTenants), { replace: true })
+    navigate(resolvePostLoginRoute(res.profile, res.userTenants, selectedPlan, selectedCycle), { replace: true })
   }
 
   const handleLoginSubmit = async (e) => {
@@ -168,8 +177,11 @@ const Login = () => {
       setLoading(false)
     } else {
       setSuccessMsg('Toko Anda berhasil dibuat! Mengalihkan ke dashboard toko...')
+      const nextRoute = selectedPlan
+        ? `/admin?tab=license&plan=${encodeURIComponent(selectedPlan)}${selectedCycle ? `&cycle=${encodeURIComponent(selectedCycle)}` : ''}`
+        : '/dashboard'
       setTimeout(() => {
-        navigate('/dashboard', { replace: true })
+        navigate(nextRoute, { replace: true })
       }, 800)
     }
   }

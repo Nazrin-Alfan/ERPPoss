@@ -373,7 +373,7 @@ export const INITIAL_SEED_DATA = {
     { id: 'kat_cw_servis', tenant_id: DEFAULT_TENANT_ID, nama_kategori: 'Servis Hidrolik & Kompresor', jenis: 'Pengeluaran Carwash', tipe_arus: 'PENGELUARAN', account_id: 'acc_6003', boleh_kasir: false, is_active: true },
     { id: 'kat_cw_perlengkapan', tenant_id: DEFAULT_TENANT_ID, nama_kategori: 'Perlengkapan Cuci Mobil', jenis: 'Pengeluaran Carwash', tipe_arus: 'PENGELUARAN', account_id: 'acc_6004', boleh_kasir: true, is_active: true },
     // 3. Pengeluaran Bersama & Umum
-    { id: 'kat_umum_sewa', tenant_id: DEFAULT_TENANT_ID, nama_kategori: 'Sewa Tempat Usaha (Bang Awal)', jenis: 'Pengeluaran Bersama', tipe_arus: 'PENGELUARAN', account_id: 'acc_6004', boleh_kasir: false, is_active: true },
+    { id: 'kat_umum_sewa', tenant_id: DEFAULT_TENANT_ID, nama_kategori: 'Sewa Tempat Usaha', jenis: 'Pengeluaran Bersama', tipe_arus: 'PENGELUARAN', account_id: 'acc_6004', boleh_kasir: false, is_active: true },
     { id: 'kat_umum_gaji', tenant_id: DEFAULT_TENANT_ID, nama_kategori: 'Gaji Karyawan Tetap & Leader', jenis: 'Pengeluaran Bersama', tipe_arus: 'PENGELUARAN', account_id: 'acc_6001', boleh_kasir: false, is_active: true },
     { id: 'kat_umum_casbon', tenant_id: DEFAULT_TENANT_ID, nama_kategori: 'Casbon Karyawan', jenis: 'Pengeluaran Bersama', tipe_arus: 'PENGELUARAN', account_id: 'acc_6004', boleh_kasir: true, is_active: true },
     { id: 'kat_umum_admin_bank', tenant_id: DEFAULT_TENANT_ID, nama_kategori: 'Biaya Admin Bank / QRIS', jenis: 'Pengeluaran Bersama', tipe_arus: 'PENGELUARAN', account_id: 'acc_6004', boleh_kasir: false, is_active: true },
@@ -1829,6 +1829,9 @@ export class LocalQueryBuilder {
     })
 
     this.store.data[this.tableName] = remaining
+    if (this.tableName === 'pengeluaran' && deleted.length > 0) {
+      deleted.forEach((row) => this._syncPengeluaranOnDelete(row))
+    }
     this.store.saveToStorage()
     return { data: deleted, error: null }
   }
@@ -2029,6 +2032,10 @@ export class LocalQueryBuilder {
 
     if (this.tableName === 'carwash' && newRow.status === 'Batal' && oldRow.status !== 'Batal') {
       this._restoreCarwashStock(newRow)
+    }
+
+    if (this.tableName === 'pengeluaran') {
+      this._syncPengeluaranOnUpdate(newRow, oldRow)
     }
 
     if (this.tableName === 'daftar_harga_menu') {
@@ -2243,17 +2250,23 @@ export class LocalQueryBuilder {
     const activeTenantId = getActiveTenantId()
     const effectiveTenant = exp.tenant_id || activeTenantId
     const effectiveBranch = exp.branch_id || (effectiveTenant === DEFAULT_TENANT_ID ? DEFAULT_BRANCH_ID : `branch_${effectiveTenant}_main`)
+    const jenisLower = String(exp.jenis || '').toLowerCase()
+    const katLower = String(exp.kategori || '').toLowerCase()
+    if (jenisLower.includes('pindah') || katLower.includes('tukar')) return
 
+    const expRef = exp.id_pengeluaran || exp.id
     const cashflowTable = this.store.getTable('cashflow')
-    const exists = cashflowTable.find((c) => c.id_sumber === exp.id_pengeluaran)
+    const exists = cashflowTable.find((c) => c.tenant_id === effectiveTenant && (c.id_sumber === expRef || c.id_sumber === exp.id))
     const amount = parseFloat(exp.nominal || exp.total_harga || exp.pengeluaran || 0)
 
     if (!exists && amount > 0) {
-      cashflowTable.push({
+      const cfUuid = generateLocalUuid()
+      const cfEntry = {
+        id: cfUuid,
         id_cashflow: `cf_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         tenant_id: effectiveTenant,
         branch_id: effectiveBranch,
-        id_sumber: exp.id_pengeluaran,
+        id_sumber: expRef,
         tanggal: exp.tanggal || new Date().toISOString().split('T')[0],
         keterangan_transaksi: `Pengeluaran ${exp.jenis || 'Umum'} (${exp.kategori || '-'}): ${exp.nama_pengeluaran || ''}`,
         jenis: exp.jenis || 'Beban',
@@ -2261,28 +2274,117 @@ export class LocalQueryBuilder {
         pemasukan: 0.0,
         pengeluaran: amount,
         pos: 'SALDO CASH',
+        apakah_stok: Boolean(exp.apakah_stok),
         created_at: new Date().toISOString(),
-      })
+      }
+      cashflowTable.push(cfEntry)
+      if (!exp.id_cashflow) exp.id_cashflow = cfUuid
 
-      // Cari pemetaan akun dari master_categories jika ada
       const masterCat = (this.store.getTable('master_categories') || []).find(
         (m) => m.nama_kategori?.toLowerCase() === (exp.kategori || '').toLowerCase()
       )
-      const debitAccountId = masterCat?.account_id || 'acc_6004'
+      const debitAccountId = exp.apakah_stok ? 'acc_1300' : (masterCat?.account_id || 'acc_6004')
 
       this.store.postJournalEntry({
-        tenant_id: exp.tenant_id,
-        branch_id: exp.branch_id,
+        tenant_id: effectiveTenant,
+        branch_id: effectiveBranch,
         date: exp.tanggal,
         memo: `Pengeluaran: ${exp.nama_pengeluaran || exp.kategori}`,
         source_type: 'pengeluaran',
-        source_id: exp.id_pengeluaran,
+        source_id: expRef,
         lines: [
           { account_id: debitAccountId, debit: amount, credit: 0, memo: `Beban ${exp.kategori || 'Operasional'}` },
           { account_id: 'acc_1001', debit: 0, credit: amount, memo: 'Pengeluaran Kas Tunai' },
         ],
       })
     }
+  }
+
+  _reverseLocalJournalsBySource(tenantId, branchId, sourceId, reason = 'Koreksi Transaksi') {
+    const journals = this.store.getTable('journal_entries')
+    const lines = this.store.getTable('journal_entry_lines')
+    const originals = journals.filter(
+      (j) =>
+        j.tenant_id === tenantId &&
+        j.source_id === sourceId &&
+        j.status === 'POSTED' &&
+        !journals.some((r) => r.tenant_id === tenantId && r.source_type === 'reversal' && r.source_id === j.id)
+    )
+    originals.forEach((orig) => {
+      const origLines = lines.filter((l) => l.journal_entry_id === orig.id)
+      if (origLines.length === 0) return
+      this.store.postJournalEntry(
+        {
+          tenant_id: tenantId,
+          branch_id: orig.branch_id || branchId,
+          date: new Date().toLocaleDateString('en-CA'),
+          memo: `Reversal ${orig.entry_no}: ${reason}`,
+          source_type: 'reversal',
+          source_id: orig.id,
+          lines: origLines.map((l) => ({
+            account_id: l.account_id,
+            debit: l.credit,
+            credit: l.debit,
+            memo: `REV: ${l.memo || orig.entry_no}`,
+          })),
+        },
+        false
+      )
+    })
+  }
+
+  _syncPengeluaranOnUpdate(newRow, oldRow) {
+    const effectiveTenant = newRow.tenant_id || oldRow.tenant_id || getActiveTenantId()
+    const effectiveBranch = newRow.branch_id || oldRow.branch_id || DEFAULT_BRANCH_ID
+    const expRef = newRow.id_pengeluaran || oldRow.id_pengeluaran || newRow.id || oldRow.id
+    const amount = parseFloat(newRow.nominal || newRow.total_harga || 0)
+
+    this._reverseLocalJournalsBySource(effectiveTenant, effectiveBranch, expRef, `Edit Pengeluaran ${expRef}`)
+
+    const cashflows = this.store.getTable('cashflow')
+    const cfIdx = cashflows.findIndex(
+      (c) => c.tenant_id === effectiveTenant && (c.id === oldRow.id_cashflow || c.id_sumber === expRef || c.id_sumber === oldRow.id)
+    )
+    if (cfIdx >= 0) {
+      cashflows[cfIdx] = {
+        ...cashflows[cfIdx],
+        tanggal: newRow.tanggal || cashflows[cfIdx].tanggal,
+        keterangan_transaksi: `Pengeluaran ${newRow.jenis || 'Umum'} (${newRow.kategori || '-'}): ${newRow.nama_pengeluaran || ''}`,
+        jenis: newRow.jenis || cashflows[cfIdx].jenis,
+        kategori: newRow.kategori || cashflows[cfIdx].kategori,
+        pengeluaran: amount,
+        apakah_stok: Boolean(newRow.apakah_stok),
+      }
+    }
+
+    if (amount > 0 && !String(newRow.jenis || '').toLowerCase().includes('pindah')) {
+      const debitAccountId = newRow.apakah_stok ? 'acc_1300' : 'acc_6004'
+      this.store.postJournalEntry(
+        {
+          tenant_id: effectiveTenant,
+          branch_id: effectiveBranch,
+          date: newRow.tanggal,
+          memo: `Pengeluaran (Revisi): ${newRow.nama_pengeluaran || newRow.kategori}`,
+          source_type: 'pengeluaran',
+          source_id: expRef,
+          lines: [
+            { account_id: debitAccountId, debit: amount, credit: 0, memo: `Beban ${newRow.kategori || 'Operasional'}` },
+            { account_id: 'acc_1001', debit: 0, credit: amount, memo: 'Pengeluaran Kas Tunai' },
+          ],
+        },
+        false
+      )
+    }
+  }
+
+  _syncPengeluaranOnDelete(oldRow) {
+    const effectiveTenant = oldRow.tenant_id || getActiveTenantId()
+    const effectiveBranch = oldRow.branch_id || DEFAULT_BRANCH_ID
+    const expRef = oldRow.id_pengeluaran || oldRow.id
+    this._reverseLocalJournalsBySource(effectiveTenant, effectiveBranch, expRef, `Hapus Pengeluaran ${expRef}`)
+    this.store.data.cashflow = (this.store.data.cashflow || []).filter(
+      (c) => !(c.tenant_id === effectiveTenant && (c.id === oldRow.id_cashflow || c.id_sumber === expRef || c.id_sumber === oldRow.id))
+    )
   }
 
   _syncExpenseToInventory(exp) {
@@ -3955,7 +4057,8 @@ export const createLocalClient = (options = {}) => {
             e.tenant_id === tenantId &&
             matchBranch(e) &&
             e.tanggal === tanggal &&
-            (!e.pos || String(e.pos).toUpperCase().includes('CASH'))
+            (!e.pos || String(e.pos).toUpperCase().includes('CASH') || String(e.pos).trim().toUpperCase() === 'KASIR') &&
+            !String(e.jenis || '').toLowerCase().includes('pindah')
         )
         const expenses = expRows.reduce((sum, e) => sum + parseFloat(e.nominal || 0), 0)
         const exchangeRows = (localDbStore.getTable('cashflow') || []).filter(
@@ -4425,7 +4528,7 @@ export const createLocalClient = (options = {}) => {
         }
 
         const adminFee = qrisIn - cashOut
-        const txRef = `EXCH-${Date.now()}`
+        const txRef = `EXCH-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
         const cust = String(p_customer || 'Umum').trim() || 'Umum'
         const kasirName = String(p_kasir || 'KASIR').trim().toUpperCase() || 'KASIR'
         const nowIso = new Date().toISOString()
@@ -4488,6 +4591,29 @@ export const createLocalClient = (options = {}) => {
           })
         }
 
+        const exchangeLines = [
+          { account_id: 'acc_1002', debit: qrisIn, credit: 0, memo: `QRIS Masuk Tukar Uang ${txRef}` },
+          { account_id: 'acc_1001', debit: 0, credit: cashOut, memo: `Kas Tunai Keluar Tukar Uang ${txRef}` },
+        ]
+        if (adminFee > 0) {
+          exchangeLines.push({ account_id: 'acc_4003', debit: 0, credit: adminFee, memo: `Biaya Admin Tukar Uang ${txRef}` })
+        } else if (adminFee < 0) {
+          exchangeLines.push({ account_id: 'acc_6004', debit: Math.abs(adminFee), credit: 0, memo: `Selisih Kurang Tukar Uang ${txRef}` })
+        }
+        localDbStore.postJournalEntry(
+          {
+            tenant_id: p_tenant_id,
+            branch_id: effectiveBranchId,
+            entry_no: `JE-${txRef}`,
+            date: p_tanggal,
+            memo: `Tukar Cash ke QRIS (${kasirName}) - Cust: ${cust}`,
+            source_type: 'exchange',
+            source_id: txRef,
+            lines: exchangeLines,
+          },
+          false
+        )
+
         // Derive live book balances from opening_balance + cashflow (never mutate pos_balances.balance)
         const computePocketBalance = (pocket) => {
           const net = cashflowTable
@@ -4515,6 +4641,323 @@ export const createLocalClient = (options = {}) => {
           },
           error: null,
         }
+      }
+
+      if (name === 'fn_record_manual_cashflow') {
+        const {
+          p_tenant_id,
+          p_branch_id = null,
+          p_payload = {},
+          p_items = [],
+        } = params || {}
+
+        const actor = getActiveActorContext()
+        const session = localDbStore.getAuth()
+        const uid = actor?.userId || session?.user?.id || null
+        const caller = uid ? (localDbStore.getTable('profiles') || []).find((p) => p.id === uid) : null
+        const callerRole = actor?.role || caller?.role || 'Owner'
+        const callerTenant = actor?.tenant_id || caller?.tenant_id || null
+
+        if (callerRole !== 'Super Admin' && callerTenant && callerTenant !== p_tenant_id) {
+          const memberships = localDbStore.getTable('tenant_memberships') || []
+          if (!memberships.some((m) => m.user_id === uid && m.tenant_id === p_tenant_id)) {
+            return { data: null, error: new Error('TENANT_FORBIDDEN: Akses buku kas lintas tenant ditolak.') }
+          }
+        }
+
+        const mode = String(p_payload?.mode || 'EXPENSE').toUpperCase()
+        if (mode === 'PRIVE' && !['Super Admin', 'Owner'].includes(callerRole)) {
+          return { data: null, error: new Error('FORBIDDEN: Hanya Owner atau Super Admin yang dapat menarik prive.') }
+        }
+        if (!['Super Admin', 'Owner', 'Admin Pusat', 'Admin'].includes(callerRole)) {
+          return { data: null, error: new Error('FORBIDDEN: Peran ini tidak berwenang mencatat mutasi buku kas.') }
+        }
+
+        const nominal = Math.round((parseFloat(p_payload?.nominal || 0) || 0) * 10000) / 10000
+        if (nominal <= 0) {
+          return { data: null, error: new Error('INVALID_AMOUNT: Nominal transaksi harus lebih besar dari 0.') }
+        }
+
+        const tanggal = p_payload?.tanggal || new Date().toLocaleDateString('en-CA')
+        const effectiveBranch = p_branch_id || actor?.branchId || caller?.branch_id || DEFAULT_BRANCH_ID
+        const pockets = localDbStore.getTable('pos_balances')
+        const cashflows = localDbStore.getTable('cashflow')
+        const resolvePocket = (posName) => {
+          const upper = String(posName || 'SALDO CASH').toUpperCase()
+          let p = pockets.find((b) => b.tenant_id === p_tenant_id && String(b.pos || '').toUpperCase() === upper)
+          if (!p) {
+            p = {
+              id: generateLocalUuid(),
+              tenant_id: p_tenant_id,
+              branch_id: effectiveBranch,
+              pos: posName || 'SALDO CASH',
+              label: posName || 'SALDO CASH',
+              tipe: upper.includes('CASH') ? 'CASH' : 'BANK',
+              balance: 0,
+              is_active: true,
+            }
+            pockets.push(p)
+          }
+          return p
+        }
+        const pocketAcc = (p) => (String(p?.tipe || '').toUpperCase() === 'CASH' || String(p?.pos || '').toUpperCase().includes('CASH')) ? 'acc_1001' : 'acc_1002'
+
+        if (mode === 'TRANSFER') {
+          const posAsal = p_payload?.pos_asal || p_payload?.pos || 'SALDO CASH'
+          const posTujuan = p_payload?.pos_tujuan
+          if (!posTujuan || String(posAsal).toUpperCase() === String(posTujuan).toUpperCase()) {
+            return { data: null, error: new Error('INVALID_TRANSFER: POS asal dan tujuan wajib berbeda.') }
+          }
+          const pocketFrom = resolvePocket(posAsal)
+          const pocketTo = resolvePocket(posTujuan)
+          const cfId = generateLocalUuid()
+          const pairId = generateLocalUuid()
+          const refId = `TRF-${cfId.slice(0, 8)}`
+          const ket = p_payload?.keterangan_transaksi || `Pindah Saldo dari ${posAsal} ke ${posTujuan}`
+          const nowIso = new Date().toISOString()
+
+          cashflows.push(
+            { id: cfId, tenant_id: p_tenant_id, branch_id: effectiveBranch, pocket_id: pocketFrom.id, id_cashflow: `${refId}-OUT`, id_sumber: refId, tanggal, keterangan_transaksi: ket, jenis: 'Pindah', kategori: 'Pindah', pemasukan: 0, pengeluaran: nominal, pos: pocketFrom.pos, apakah_stok: false, created_at: nowIso },
+            { id: pairId, tenant_id: p_tenant_id, branch_id: effectiveBranch, pocket_id: pocketTo.id, id_cashflow: `${refId}-IN`, id_sumber: refId, tanggal, keterangan_transaksi: ket, jenis: 'Pindah', kategori: 'Pindah', pemasukan: nominal, pengeluaran: 0, pos: pocketTo.pos, apakah_stok: false, created_at: nowIso }
+          )
+
+          const je = localDbStore.postJournalEntry({
+            tenant_id: p_tenant_id,
+            branch_id: effectiveBranch,
+            entry_no: `JE-CF-${cfId.slice(0, 12)}`,
+            date: tanggal,
+            memo: ket,
+            source_type: 'cashflow',
+            source_id: refId,
+            lines: [
+              { account_id: pocketAcc(pocketTo), debit: nominal, credit: 0, memo: `Transfer Masuk ${pocketTo.pos}` },
+              { account_id: pocketAcc(pocketFrom), debit: 0, credit: nominal, memo: `Transfer Keluar ${pocketFrom.pos}` },
+            ],
+          })
+
+          return {
+            data: { success: true, mode, cashflow_id: cfId, pair_cashflow_id: pairId, id_cashflow: refId, reference_id: refId, journal_id: je?.id || null },
+            error: null,
+          }
+        }
+
+        const pocket = resolvePocket(p_payload?.pos || 'SALDO CASH')
+        const cfId = generateLocalUuid()
+        const cfCode = p_payload?.id_cashflow || `CF-MAN-${cfId.slice(0, 8)}`
+        const hasItems = mode === 'EXPENSE' && Array.isArray(p_items) && p_items.length > 0
+        const jenis = p_payload?.jenis || (mode === 'INCOME' ? 'Pemasukan' : mode === 'PRIVE' ? 'Mutasi Internal' : 'Pengeluaran Bersama')
+        const kategori = p_payload?.kategori || (mode === 'INCOME' ? 'Pemasukan Lain-lain' : mode === 'PRIVE' ? 'Prive / Penarikan Owner' : 'Operasional')
+        const ket = p_payload?.keterangan_transaksi || 'Transaksi Manual Buku Kas'
+        const totalQty = hasItems ? p_items.reduce((s, i) => s + (parseFloat(i.jumlah_masuk ?? i.jumlah ?? 0) || 0), 0) : 0
+
+        cashflows.push({
+          id: cfId,
+          tenant_id: p_tenant_id,
+          branch_id: effectiveBranch,
+          pocket_id: pocket.id,
+          id_cashflow: cfCode,
+          id_sumber: null,
+          tanggal,
+          keterangan_transaksi: ket,
+          jenis,
+          kategori,
+          pemasukan: mode === 'INCOME' ? nominal : 0,
+          pengeluaran: mode === 'INCOME' ? 0 : nominal,
+          pos: pocket.pos,
+          apakah_stok: hasItems,
+          qty: totalQty,
+          ...(p_payload?.karyawan_id ? { karyawan_id: p_payload.karyawan_id } : {}),
+          created_at: new Date().toISOString(),
+        })
+
+        if (hasItems) {
+          const bmTable = localDbStore.getTable('barang_masuk')
+          const stockTable = localDbStore.getTable('stok_barang')
+          p_items.forEach((it) => {
+            const q = parseFloat(it.jumlah_masuk ?? it.jumlah ?? 0) || 0
+            const p = parseFloat(it.harga_satuan ?? 0) || 0
+            if (q <= 0) return
+            const stock = stockTable.find(
+              (s) =>
+                s.tenant_id === p_tenant_id &&
+                (s.id === it.id_bahan_baku || s.id_barang === it.id_bahan_baku || s.id_barang === it.id_barang || s.nama_produk === it.nama_produk)
+            )
+            if (stock) {
+              const mac = calculateMovingAverageCost({
+                currentStock: parseFloat(stock.stok_akhir ?? stock.stok ?? 0) || 0,
+                currentCost: parseFloat(stock.harga_beli ?? stock.harga_satuan ?? 0) || 0,
+                incomingQty: q,
+                incomingUnitPrice: p,
+              })
+              if (stock.stok !== undefined) stock.stok = mac.newStock
+              if (stock.stok_akhir !== undefined) stock.stok_akhir = mac.newStock
+              stock.harga_beli = mac.newCost
+              bmTable.push({
+                id: generateLocalUuid(),
+                tenant_id: p_tenant_id,
+                branch_id: effectiveBranch,
+                id_cashflow: cfCode,
+                id_bahan_baku: stock.id,
+                id_barang: stock.id_barang || stock.id,
+                nama_produk: stock.nama_produk || stock.nama_barang,
+                jumlah_masuk: q,
+                harga_satuan: p,
+                total_harga: q * p,
+                tanggal,
+                created_at: new Date().toISOString(),
+              })
+            }
+          })
+        }
+
+        const pAcc = pocketAcc(pocket)
+        let counterAcc = 'acc_6004'
+        if (mode === 'PRIVE') counterAcc = 'acc_3002'
+        else if (mode === 'INCOME') counterAcc = String(jenis).toLowerCase().includes('carwash') ? 'acc_4002' : 'acc_4001'
+        else if (hasItems) counterAcc = 'acc_1300'
+        else if (/gaji|komisi|casbon|kasbon|upah/i.test(`${kategori} ${jenis}`)) counterAcc = 'acc_6001'
+        else if (/bahan/i.test(kategori)) counterAcc = 'acc_5001'
+
+        const lines = mode === 'INCOME'
+          ? [
+              { account_id: pAcc, debit: nominal, credit: 0, memo: `Kas/Bank Masuk (${pocket.pos})` },
+              { account_id: counterAcc, debit: 0, credit: nominal, memo: ket },
+            ]
+          : [
+              { account_id: counterAcc, debit: nominal, credit: 0, memo: ket },
+              { account_id: pAcc, debit: 0, credit: nominal, memo: `Kas/Bank Keluar (${pocket.pos})` },
+            ]
+
+        const je = localDbStore.postJournalEntry({
+          tenant_id: p_tenant_id,
+          branch_id: effectiveBranch,
+          entry_no: `JE-CF-${cfId.slice(0, 12)}`,
+          date: tanggal,
+          memo: ket,
+          source_type: 'cashflow',
+          source_id: cfCode,
+          lines,
+        })
+
+        return {
+          data: { success: true, mode, cashflow_id: cfId, id_cashflow: cfCode, pocket_id: pocket.id, pos: pocket.pos, journal_id: je?.id || null },
+          error: null,
+        }
+      }
+
+      if (name === 'fn_mutate_manual_cashflow') {
+        const {
+          p_action = '',
+          p_tenant_id,
+          p_cashflow_id,
+          p_payload = {},
+        } = params || {}
+
+        const actor = getActiveActorContext()
+        const session = localDbStore.getAuth()
+        const uid = actor?.userId || session?.user?.id || null
+        const caller = uid ? (localDbStore.getTable('profiles') || []).find((p) => p.id === uid) : null
+        const callerRole = actor?.role || caller?.role || 'Owner'
+        const callerTenant = actor?.tenant_id || caller?.tenant_id || null
+
+        if (callerRole !== 'Super Admin' && callerTenant && callerTenant !== p_tenant_id) {
+          const memberships = localDbStore.getTable('tenant_memberships') || []
+          if (!memberships.some((m) => m.user_id === uid && m.tenant_id === p_tenant_id)) {
+            return { data: null, error: new Error('TENANT_FORBIDDEN: Akses mutasi cashflow lintas tenant ditolak.') }
+          }
+        }
+        if (!['Super Admin', 'Owner', 'Admin Pusat'].includes(callerRole)) {
+          return { data: null, error: new Error('FORBIDDEN: Anda tidak memiliki izin untuk mengubah atau menghapus cashflow.') }
+        }
+
+        const action = String(p_action || '').toUpperCase()
+        if (!['UPDATE', 'DELETE'].includes(action)) {
+          return { data: null, error: new Error('INVALID_ACTION: Aksi harus UPDATE atau DELETE.') }
+        }
+
+        const cashflows = localDbStore.getTable('cashflow')
+        const idx = cashflows.findIndex((c) => c.tenant_id === p_tenant_id && (c.id === p_cashflow_id || c.id_cashflow === p_cashflow_id))
+        if (idx < 0) {
+          return { data: null, error: new Error('NOT_FOUND: Data cashflow tidak ditemukan pada tenant ini.') }
+        }
+        const cf = cashflows[idx]
+        if (/^(CF-POS-|CF-SETTLE-|CF-VOID-|EXCH-|BANK-IMP-)/.test(String(cf.id_sumber || '')) || /^(CF-POS-|CF-SETTLE-|CF-VOID-|EXCH-|CF-BNK-)/.test(String(cf.id_cashflow || ''))) {
+          return { data: null, error: new Error('SYSTEM_CASHFLOW_PROTECTED: Transaksi otomatis POS/Bank harus dibatalkan lewat menu Void/Modul asalnya.') }
+        }
+
+        const isTransferPair = String(cf.id_sumber || '').startsWith('TRF-')
+        if (isTransferPair && action === 'UPDATE') {
+          return { data: null, error: new Error('TRANSFER_EDIT_UNSUPPORTED: Pindah Saldo terdiri dari dua sisi kas. Hapus lalu input ulang pindah saldo agar saldo tetap seimbang.') }
+        }
+
+        const sourceRef = isTransferPair ? cf.id_sumber : (cf.id_cashflow || cf.id)
+        const qb = new LocalQueryBuilder(localDbStore, 'cashflow')
+        qb._reverseLocalJournalsBySource(p_tenant_id, cf.branch_id, sourceRef, `${action} Cashflow ${sourceRef}`)
+
+        if (action === 'DELETE') {
+          localDbStore.data.barang_masuk = (localDbStore.data.barang_masuk || []).filter(
+            (bm) => !(bm.tenant_id === p_tenant_id && (bm.id_cashflow === cf.id_cashflow || bm.id_cashflow === cf.id))
+          )
+          if (isTransferPair) {
+            localDbStore.data.cashflow = cashflows.filter(
+              (row) => !(row.tenant_id === p_tenant_id && (row.id === cf.id || row.id_sumber === cf.id_sumber))
+            )
+          } else {
+            cashflows.splice(idx, 1)
+          }
+          localDbStore.saveToStorage()
+          return { data: { success: true, action: 'DELETE', cashflow_id: cf.id, paired_deleted: isTransferPair }, error: null }
+        }
+
+        const newInc = p_payload?.pemasukan !== undefined ? parseFloat(p_payload.pemasukan) || 0 : parseFloat(cf.pemasukan || 0)
+        const newExp = p_payload?.pengeluaran !== undefined ? parseFloat(p_payload.pengeluaran) || 0 : (p_payload?.nominal !== undefined ? parseFloat(p_payload.nominal) || 0 : parseFloat(cf.pengeluaran || 0))
+        if (newInc <= 0 && newExp <= 0) {
+          return { data: null, error: new Error('INVALID_AMOUNT: Nominal pemasukan atau pengeluaran wajib lebih dari 0.') }
+        }
+        const updated = {
+          ...cf,
+          tanggal: p_payload?.tanggal || cf.tanggal,
+          keterangan_transaksi: p_payload?.keterangan_transaksi || cf.keterangan_transaksi,
+          jenis: p_payload?.jenis || cf.jenis,
+          kategori: p_payload?.kategori || cf.kategori,
+          pos: p_payload?.pos || cf.pos,
+          pemasukan: newInc,
+          pengeluaran: newExp,
+        }
+        cashflows[idx] = updated
+
+        const isInc = newInc > 0
+        const nom = isInc ? newInc : newExp
+        const pAcc = String(updated.pos || '').toUpperCase().includes('CASH') ? 'acc_1001' : 'acc_1002'
+        let cAcc = 'acc_6004'
+        if (/prive|penarikan owner|mutasi internal/i.test(`${updated.kategori} ${updated.jenis}`)) cAcc = 'acc_3002'
+        else if (isInc) cAcc = 'acc_4001'
+        else if (updated.apakah_stok) cAcc = 'acc_1300'
+
+        if (!String(updated.jenis || '').toLowerCase().includes('pindah')) {
+          localDbStore.postJournalEntry({
+            tenant_id: p_tenant_id,
+            branch_id: updated.branch_id || DEFAULT_BRANCH_ID,
+            entry_no: `JE-CF-${String(updated.id || sourceRef).slice(0, 12)}-${Date.now().toString().slice(-4)}`,
+            date: updated.tanggal,
+            memo: updated.keterangan_transaksi,
+            source_type: 'cashflow',
+            source_id: sourceRef,
+            lines: isInc
+              ? [
+                  { account_id: pAcc, debit: nom, credit: 0, memo: 'Kas/Bank Masuk' },
+                  { account_id: cAcc, debit: 0, credit: nom, memo: updated.keterangan_transaksi },
+                ]
+              : [
+                  { account_id: cAcc, debit: nom, credit: 0, memo: updated.keterangan_transaksi },
+                  { account_id: pAcc, debit: 0, credit: nom, memo: 'Kas/Bank Keluar' },
+                ],
+          })
+        } else {
+          localDbStore.saveToStorage()
+        }
+
+        return { data: { success: true, action: 'UPDATE', cashflow_id: updated.id }, error: null }
       }
 
       if (name === 'fn_get_owner_consolidated_summary') {

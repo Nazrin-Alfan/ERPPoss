@@ -40,6 +40,7 @@ import ExpenseDetailModal from '../components/dashboard/ExpenseDetailModal'
 import OnboardingWizardModal from '../components/auth/OnboardingWizardModal'
 import { formatRupiah, parseDateSafe, calculateDailyCashierRecap } from '../utils/helpers'
 import { isPindahSaldo, isNonOperatingCashflow } from '../utils/financeHelpers'
+import { resolveCarwashWage } from '../utils/carwashHelpers'
 import {
   isTestOrCancelledStruk,
   isTukarUangStruk,
@@ -201,7 +202,7 @@ const Dashboard = () => {
   const [posAccountList, setPosAccountList] = useState([])
 
   // Fetch Master Analytics Data
-  const fetchAllAnalyticsData = async () => {
+  const fetchAllAnalyticsData = async (isCancelled = () => false) => {
     setLoading(true)
     setErrorMsg('')
     try {
@@ -255,6 +256,7 @@ const Dashboard = () => {
       }
 
       if (balErr) throw balErr
+      if (isCancelled()) return
 
       let cash = 0, rekY = 0, rekN = 0, rekR = 0
       const normalizedBal = (dbBal || [])
@@ -280,15 +282,17 @@ const Dashboard = () => {
 
     } catch (err) {
       console.error('Error fetching analytics data:', err)
-      setErrorMsg(err.message || String(err))
+      if (!isCancelled()) setErrorMsg(err.message || String(err))
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }
 
   useEffect(() => {
-    if (timeRange === 'custom' && (!startDate || !endDate)) return
-    fetchAllAnalyticsData()
+    if (timeRange === 'custom' && (!startDate || !endDate)) return undefined
+    let cancelled = false
+    fetchAllAnalyticsData(() => cancelled)
+    return () => { cancelled = true }
   }, [timeRange, startDate, endDate, activeTenant?.id])
 
   const todayDateStr = useMemo(() => new Date().toLocaleDateString('en-CA'), [])
@@ -515,7 +519,7 @@ const Dashboard = () => {
     // Carwash komisi karyawan
     let carwashCommission = 0
     filteredCarwashList.forEach((cw, idx) => {
-      const komisi = (parseFloat(cw.komisi_1 || 0) + parseFloat(cw.komisi_2 || 0))
+      const komisi = resolveCarwashWage(cw)
       carwashCommission += komisi
       if (komisi > 0) {
         carwashExpenseItems.push({
@@ -690,7 +694,7 @@ const Dashboard = () => {
       if (!d) return
       if (!dailyDataMap[d]) dailyDataMap[d] = { date: d, omzet: 0, carwashOmzet: 0, cafeOmzet: 0, pengeluaran: 0 }
       dailyDataMap[d].carwashOmzet += parseFloat(cw.harga || 0)
-      const komisi = parseFloat(cw.komisi_1 || 0) + parseFloat(cw.komisi_2 || 0)
+      const komisi = resolveCarwashWage(cw)
       dailyDataMap[d].pengeluaran += komisi
     })
 
@@ -770,7 +774,7 @@ const Dashboard = () => {
         const d = String(cw.tanggal).substring(0, 10)
         if (!rollingMap[d]) rollingMap[d] = { date: d, omzet: 0, carwashOmzet: 0, cafeOmzet: 0, pengeluaran: 0 }
         rollingMap[d].carwashOmzet += parseFloat(cw.harga || 0)
-        rollingMap[d].pengeluaran += (parseFloat(cw.komisi_1 || 0) + parseFloat(cw.komisi_2 || 0))
+        rollingMap[d].pengeluaran += resolveCarwashWage(cw)
       })
 
       ;(cafeList || []).forEach(c => {

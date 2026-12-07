@@ -136,7 +136,7 @@ export const MCP_TOOLS = [
   },
 ] as const
 
-const MCP_TOOL_MAP = new Map(MCP_TOOLS.map((t) => [t.name, t]))
+const MCP_TOOL_MAP = new Map<string, (typeof MCP_TOOLS)[number]>(MCP_TOOLS.map((t) => [t.name, t]))
 
 export function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {

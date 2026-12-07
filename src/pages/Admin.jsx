@@ -16,6 +16,7 @@ import { api } from '../services/apiAdapter'
 import { ROLES, hasPermission } from '../constants/roles'
 import { useAuth } from '../context/AuthContext'
 import { isMerchandiseCategory } from '../constants/transactionConstants'
+import { parseMidtransReturnOrderId } from '../utils/licenseHelpers'
 import { 
   Settings, 
   UserPlus, 
@@ -55,6 +56,7 @@ import {
 } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { formatRupiah, calculateTutupKasirRecap } from '../utils/helpers'
+import { applyTenantFilter } from '../utils/tenantQueryHelpers'
 import { getTenantFeatures } from '../utils/businessCapabilities'
 import InteractiveCalendar from '../components/InteractiveCalendar'
 import ReceiptCustomizer from '../components/admin/ReceiptCustomizer'
@@ -76,7 +78,9 @@ const Admin = () => {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const tabParam = searchParams.get('tab')
-  const { registerKasir, manageStaff, activeTenant, profile } = useAuth()
+  const hasMidtransReturn = Boolean(parseMidtransReturnOrderId(searchParams.toString()))
+  const effectiveTabParam = tabParam || (hasMidtransReturn ? 'license' : null)
+  const { registerKasir, manageStaff, activeTenant, profile, tenantLicense, startLicensePayment, checkLicensePaymentStatus } = useAuth()
   const currentRole = profile?.role || ROLES.KASIR
   const roleOverrides = activeTenant?.role_overrides || null
   const canManageStoreSettings = hasPermission(currentRole, 'CAN_MANAGE_STORE_SETTINGS', roleOverrides)
@@ -87,22 +91,22 @@ const Admin = () => {
     !canManageStoreSettings && !canManageCatalog && canManageApiKeys
       ? 'api-keys'
       : (features.isCarwashOnly ? 'carwash-packages' : 'menu')
-  const defaultTab = tabParam || fallbackDefaultTab
+  const defaultTab = effectiveTabParam || fallbackDefaultTab
   const [activeTab, setActiveTab] = useState(defaultTab)
 
   const OWNER_ONLY_TABS = ['cashier-pay', 'calibration', 'manual-eod', 'receipt-settings', 'role-access', 'license']
 
   useEffect(() => {
-    if (tabParam) {
-      if (tabParam === 'api-keys' && !canManageApiKeys) {
+    if (effectiveTabParam) {
+      if (effectiveTabParam === 'api-keys' && !canManageApiKeys) {
         setActiveTab(features.isCarwashOnly ? 'carwash-packages' : 'menu')
-      } else if (OWNER_ONLY_TABS.includes(tabParam) && !canManageStoreSettings) {
+      } else if (OWNER_ONLY_TABS.includes(effectiveTabParam) && !canManageStoreSettings) {
         setActiveTab(features.isCarwashOnly ? 'carwash-packages' : 'menu')
       } else {
-        setActiveTab(tabParam)
+        setActiveTab(effectiveTabParam)
       }
     }
-  }, [tabParam, canManageStoreSettings, canManageApiKeys, features.isCarwashOnly])
+  }, [effectiveTabParam, canManageStoreSettings, canManageApiKeys, features.isCarwashOnly])
 
   useEffect(() => {
     if (activeTab === 'api-keys' && !canManageApiKeys) {
@@ -113,12 +117,12 @@ const Admin = () => {
   }, [canManageStoreSettings, canManageApiKeys, activeTab, features.isCarwashOnly])
 
   useEffect(() => {
-    if (!tabParam && features.isCarwashOnly && activeTab === 'menu') {
+    if (!effectiveTabParam && features.isCarwashOnly && activeTab === 'menu') {
       setActiveTab('carwash-packages')
-    } else if (!tabParam && features.isCafeOnly && activeTab === 'carwash-packages') {
+    } else if (!effectiveTabParam && features.isCafeOnly && activeTab === 'carwash-packages') {
       setActiveTab('menu')
     }
-  }, [features.isCarwashOnly, features.isCafeOnly, tabParam])
+  }, [features.isCarwashOnly, features.isCafeOnly, effectiveTabParam])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -347,22 +351,20 @@ const Admin = () => {
   // State Paket & Tarif Cuci
   const [carwashPackages, setCarwashPackages] = useState(DEFAULT_CARWASH_PACKAGES)
 
-  // State Lisensi & Langganan Tenant
-  const [licenseData, setLicenseData] = useState(null)
-
-  const loadAdminData = async () => {
+  const loadAdminData = async (isCancelled = () => false) => {
+    const targetTenantId = activeTenant?.id || profile?.tenant_id
+    if (!targetTenantId) {
+      setLoading(false)
+      return
+    }
     setLoading(true)
+    setError('')
     try {
       // Fetch seluruh master data secara paralel (Promise.all)
-      const targetTenantId = activeTenant?.id || profile?.tenant_id
       const fetchPockets = async () => {
-        let viewQuery = supabase.from('v_pocket_balances').select('*')
-        if (targetTenantId) viewQuery = viewQuery.eq('tenant_id', targetTenantId)
-        const viewRes = await viewQuery
+        const viewRes = await applyTenantFilter(supabase.from('v_pocket_balances').select('*'), targetTenantId)
         if (!viewRes?.error && Array.isArray(viewRes?.data)) return viewRes
-        let fallbackQuery = supabase.from('pos_balances').select('*')
-        if (targetTenantId) fallbackQuery = fallbackQuery.eq('tenant_id', targetTenantId)
-        return fallbackQuery
+        return applyTenantFilter(supabase.from('pos_balances').select('*'), targetTenantId)
       }
 
       const [
@@ -374,20 +376,27 @@ const Admin = () => {
         resDk,
         resMc,
         resBal,
-        resCp,
-        resLic
+        resCp
       ] = await Promise.all([
-        supabase.from('kasir').select('*').order('created_at', { ascending: true }),
-        supabase.from('metode_bayar').select('*').order('created_at', { ascending: true }),
-        supabase.from('daftar_harga_menu').select('*').order('daftar_menu', { ascending: true }),
-        supabase.from('stok_barang').select('*').order('nama_produk', { ascending: true }),
-        supabase.from('resep').select('*'),
-        supabase.from('diskon').select('*').order('created_at', { ascending: false }),
-        supabase.from('master_categories').select('*'),
+        applyTenantFilter(supabase.from('kasir').select('*'), targetTenantId).order('created_at', { ascending: true }),
+        applyTenantFilter(supabase.from('metode_bayar').select('*'), targetTenantId).order('created_at', { ascending: true }),
+        applyTenantFilter(supabase.from('daftar_harga_menu').select('*'), targetTenantId).order('daftar_menu', { ascending: true }),
+        applyTenantFilter(supabase.from('stok_barang').select('*'), targetTenantId).order('nama_produk', { ascending: true }),
+        applyTenantFilter(supabase.from('resep').select('*'), targetTenantId),
+        applyTenantFilter(supabase.from('diskon').select('*'), targetTenantId).order('created_at', { ascending: false }),
+        applyTenantFilter(supabase.from('master_categories').select('*'), targetTenantId),
         fetchPockets(),
-        supabase.from('carwash_packages').select('*').order('sort_order', { ascending: true }),
-        supabase.from('tenant_licenses').select('*').limit(1)
+        applyTenantFilter(supabase.from('carwash_packages').select('*'), targetTenantId).order('sort_order', { ascending: true })
       ])
+
+      if (isCancelled()) return
+
+      const queryErrors = [resKc, resPm, resMn, resSb, resRs, resDk, resMc, resBal, resCp]
+        .map(r => r?.error)
+        .filter(Boolean)
+      if (queryErrors.length > 0) {
+        throw queryErrors[0]
+      }
 
       const kc = resKc?.data
       const pm = resPm?.data
@@ -398,7 +407,6 @@ const Admin = () => {
       const mc = resMc?.data
       const bal = resBal?.data
       const cp = resCp?.data
-      const lic = resLic?.data
 
       const realCashiers = kc || []
       const realPayments = pm || []
@@ -477,21 +485,18 @@ const Admin = () => {
 
       setCarwashPackages(normalizedCp.length > 0 ? normalizedCp : DEFAULT_CARWASH_PACKAGES)
 
-      if (lic && lic.length > 0) {
-        setLicenseData(lic[0])
-      } else {
-        setLicenseData(null)
-      }
-
     } catch (err) {
       console.error('Error loading admin data:', err)
+      if (!isCancelled()) setError(err?.message || 'Gagal memuat data master admin.')
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }
 
   useEffect(() => {
-    loadAdminData()
+    let cancelled = false
+    loadAdminData(() => cancelled)
+    return () => { cancelled = true }
   }, [activeTenant?.id, profile?.tenant_id])
 
 
@@ -862,55 +867,6 @@ const Admin = () => {
     } finally {
       setLoading(false)
     }
-  }
-
-  // License Activation Handler
-  const handleActivateLicenseKey = async (serialKey) => {
-    if (!serialKey || serialKey.length < 8) {
-      throw new Error('Format serial key tidak valid (minimal 8 karakter). Periksa kembali kode lisensi Anda.')
-    }
-
-    // Panggil RPC aman sisi server fn_activate_license_key
-    const { data: rpcRes, error: rpcErr } = await supabase.rpc('fn_activate_license_key', {
-      p_license_key: serialKey.trim().toUpperCase(),
-      p_tenant_id: activeTenant?.id
-    })
-
-    if (rpcErr) {
-      // Fallback untuk mock database lokal jika RPC belum didaftarkan di client emulator
-      const isMissingRpc = rpcErr.message?.includes('function') && rpcErr.message?.includes('does not exist')
-      if (isMissingRpc) {
-        const baseDate = (licenseData?.expires_at && new Date(licenseData.expires_at) > new Date())
-          ? new Date(licenseData.expires_at)
-          : new Date()
-        
-        const newExpiry = new Date(baseDate)
-        newExpiry.setFullYear(newExpiry.getFullYear() + 1)
-
-        const updatedLicense = {
-          license_key: serialKey,
-          status: 'ACTIVE',
-          tier: 'PRO_ANNUAL',
-          plan: 'pro',
-          expires_at: newExpiry.toISOString(),
-          valid_until: newExpiry.toISOString(),
-          notes: `Diaktivasi pada ${new Date().toLocaleDateString('id-ID')} via Serial Key`
-        }
-
-        if (licenseData?.id) {
-          const { error } = await supabase
-            .from('tenant_licenses')
-            .update(updatedLicense)
-            .eq('id', licenseData.id)
-          if (error) throw error
-        }
-      } else {
-        throw new Error(rpcErr.message || 'Gagal mengaktivasi lisensi di server.')
-      }
-    }
-
-    await loadAdminData()
-    setSuccess(rpcRes?.message || 'Lisensi berhasil diaktivasi! Masa aktif sistem diperpanjang 1 Tahun.')
   }
 
   // 2. Bahan Baku Handlers
@@ -3132,9 +3088,9 @@ const Admin = () => {
       {/* CONTENT TAB 10: Status Lisensi & Langganan Software */}
       {activeTab === 'license' && canManageStoreSettings && (
         <LicenseManager
-          licenseData={licenseData}
-          storeName={getReceiptConfig()?.storeName || 'Outlet Carwash & Cafe'}
-          onActivateKey={handleActivateLicenseKey}
+          licenseData={tenantLicense}
+          onStartMidtransPayment={startLicensePayment}
+          onCheckPaymentStatus={checkLicensePaymentStatus}
         />
       )}
 

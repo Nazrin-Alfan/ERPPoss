@@ -23,7 +23,7 @@ describe('Tenant Onboarding & Multi-Tenant Data Isolation Tests', () => {
     expect(payload.ownerProfile.role).toBe('Owner')
     expect(payload.ownerProfile.tenant_id).toBe(payload.tenant.id)
     expect(payload.license.tier).toBe('PRO_ANNUAL')
-    expect(payload.license.max_branches).toBe(3)
+    expect(payload.license.max_branches).toBe(1)
   })
 
   it('TC_ISO_01: Owner tenant filtering isolates tenants strictly to the owner and excludes demo tenants', () => {

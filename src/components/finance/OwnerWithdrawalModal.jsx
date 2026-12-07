@@ -49,48 +49,38 @@ export default function OwnerWithdrawalModal({ isOpen, onClose, onSuccess, curre
       const tenantId = (!supabase.isLocal && !isValidUUID(rawTenantId)) ? null : rawTenantId
       const branchId = (!supabase.isLocal && !isValidUUID(rawBranchId)) ? null : rawBranchId
       const resolvedPos = selectedPocket?.pos || sumberDana
-      const isCashPocket = selectedPocket ? (selectedPocket.tipe === 'CASH' || selectedPocket.type === 'CASH') : resolvedPos === 'SALDO CASH'
-      const creditAccount = isCashPocket ? 'acc_1001' : 'acc_1002'
+      const finalKet = `Prive Pemilik (${profile?.nama || 'Owner'}): ${keterangan.trim()}`
+      const cfCode = `cf_prive_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`
 
-      // 1. Catat ke Cashflow
-      const cashflowEntry = {
-        id_cashflow: `cf_prive_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        tanggal: todayDate,
-        keterangan_transaksi: `Prive Pemilik (${profile?.nama || 'Owner'}): ${keterangan.trim()}`,
-        jenis: 'Mutasi Internal',
-        kategori: 'Prive / Penarikan Owner',
-        pemasukan: 0.0,
-        pengeluaran: amount,
-        pos: resolvedPos,
-        ...(selectedPocket?.id && (supabase.isLocal || isValidUUID(selectedPocket.id)) ? { pocket_id: selectedPocket.id } : {}),
-        created_at: new Date().toISOString()
-      }
-      if (tenantId) cashflowEntry.tenant_id = tenantId
-      if (branchId) cashflowEntry.branch_id = branchId
-
-      const { error: cfErr } = await supabase.from('cashflow').insert(cashflowEntry)
-      if (cfErr) throw cfErr
-
-      // 2. Post Journal Entry Akuntansi Double-Entry
-      // Debit: acc_3002 (Prive / Penarikan Owner - Ekuitas)
-      // Kredit: acc_1001 / acc_1002 (Kas atau Bank - Aset)
-      if (supabase.localDb?.store?.postJournalEntry) {
-        supabase.localDb.store.postJournalEntry({
-          tenant_id: tenantId,
-          branch_id: branchId,
-          date: todayDate,
-          memo: `Penarikan Prive Pemilik: ${keterangan.trim()}`,
-          source_type: 'prive',
-          source_id: cashflowEntry.id_cashflow,
-          lines: [
-            { account_id: 'acc_3002', debit: amount, credit: 0, memo: 'Penarikan Ekuitas Prive Pemilik' },
-            { account_id: creditAccount, debit: 0, credit: amount, memo: `Pengeluaran Saldo dari ${sumberDana}` }
-          ]
-        })
-      }
+      const { data: rpcRes, error: rpcErr } = await supabase.rpc('fn_record_manual_cashflow', {
+        p_tenant_id: tenantId,
+        p_branch_id: branchId,
+        p_payload: {
+          mode: 'PRIVE',
+          id_cashflow: cfCode,
+          tanggal: todayDate,
+          jenis: 'Mutasi Internal',
+          kategori: 'Prive / Penarikan Owner',
+          keterangan_transaksi: finalKet,
+          nominal: amount,
+          pos: resolvedPos
+        },
+        p_items: []
+      })
+      if (rpcErr) throw rpcErr
 
       if (onSuccess) {
-        await onSuccess(cashflowEntry)
+        await onSuccess({
+          id: rpcRes?.cashflow_id || cfCode,
+          id_cashflow: rpcRes?.id_cashflow || cfCode,
+          tanggal: todayDate,
+          keterangan_transaksi: finalKet,
+          jenis: 'Mutasi Internal',
+          kategori: 'Prive / Penarikan Owner',
+          pemasukan: 0.0,
+          pengeluaran: amount,
+          pos: resolvedPos
+        })
       }
       onClose()
     } catch (err) {

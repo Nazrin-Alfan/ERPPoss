@@ -77,10 +77,12 @@ export default function Gudang() {
   const [restockTarget, setRestockTarget] = useState(null)
   const [restockQty, setRestockQty] = useState('')
   const [restockCost, setRestockCost] = useState('')
+  const [isSubmittingRestock, setIsSubmittingRestock] = useState(false)
   const [showOpnameModal, setShowOpnameModal] = useState(false)
   const [opnameTarget, setOpnameTarget] = useState(null)
   const [opnameRealQty, setOpnameRealQty] = useState('')
   const [opnameCatatan, setOpnameCatatan] = useState('')
+  const [isSubmittingOpname, setIsSubmittingOpname] = useState(false)
   const [pendingDeleteItem, setPendingDeleteItem] = useState(null)
 
   // Form State untuk Tambah / Edit Barang
@@ -106,7 +108,7 @@ export default function Gudang() {
   })
 
   // Load Inventory Data
-  const loadInventory = async () => {
+  const loadInventory = async (isCancelled = () => false) => {
     setLoading(true)
     setError('')
     try {
@@ -114,17 +116,23 @@ export default function Gudang() {
         tenantId: activeTenant?.id || profile?.tenant_id || null,
         canViewCost
       })
+      if (isCancelled()) return
       setInventory(mapped.length > 0 ? mapped : DEFAULT_GUDANG_DATA)
     } catch (err) {
-      console.warn('Fallback to local default warehouse data:', err)
-      setInventory(DEFAULT_GUDANG_DATA)
+      console.warn('Failed loading warehouse inventory:', err)
+      if (!isCancelled()) {
+        setError(err?.message || 'Gagal memuat data stok gudang.')
+        setInventory(DEFAULT_GUDANG_DATA)
+      }
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }
 
   useEffect(() => {
-    loadInventory()
+    let cancelled = false
+    loadInventory(() => cancelled)
+    return () => { cancelled = true }
   }, [activeTenant?.id, canViewCost])
 
   // Filter Items per Gudang Aktif
@@ -309,6 +317,7 @@ export default function Gudang() {
       }
 
       if (editingItem) {
+        const tid = activeTenant?.id || profile?.tenant_id
         // Update: prioritize match by UUID primary key (id) if present, then fallback to id_barang/id_bahan_baku or nama_barang
         let updQuery
         if (editingItem.id) {
@@ -319,6 +328,9 @@ export default function Gudang() {
           updQuery = supabase.from('stok_barang').update(payload).eq('id_bahan_baku', editingItem.id_bahan_baku)
         } else {
           updQuery = supabase.from('stok_barang').update(payload).eq('nama_barang', editingItem.nama_barang)
+        }
+        if (tid && typeof updQuery.eq === 'function') {
+          updQuery = updQuery.eq('tenant_id', tid)
         }
 
         const { error: updErr } = await updQuery
@@ -357,9 +369,13 @@ export default function Gudang() {
     if (!item) return
     setPendingDeleteItem(null)
     try {
-      const delQuery = item.id
+      const tid = activeTenant?.id || profile?.tenant_id
+      let delQuery = item.id
         ? supabase.from('stok_barang').delete().eq('id', item.id)
         : supabase.from('stok_barang').delete().eq('id_bahan_baku', item.id_barang)
+      if (tid && typeof delQuery.eq === 'function') {
+        delQuery = delQuery.eq('tenant_id', tid)
+      }
 
       const { error: delErr } = await delQuery
 
@@ -388,6 +404,7 @@ export default function Gudang() {
 
   const handleConfirmRestock = async (e) => {
     e.preventDefault()
+    if (isSubmittingRestock) return
     if (!canRestock) return setError('Akses ditolak: Role Anda tidak diizinkan mencatat restock masuk.')
     const qtyVal = parseFloat(restockQty)
     const costVal = parseFloat(restockCost) || 0
@@ -396,6 +413,10 @@ export default function Gudang() {
       return setError('Jumlah stok masuk harus lebih dari 0.')
     }
 
+    const tid = activeTenant?.id || profile?.tenant_id
+    if (!tid) return setError('Tenant aktif tidak ditemukan.')
+
+    setIsSubmittingRestock(true)
     try {
       const totalAmount = qtyVal * costVal
       const isUuid = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val)
@@ -405,6 +426,7 @@ export default function Gudang() {
       const { error: bmErr } = await supabase
         .from('barang_masuk')
         .insert({
+          tenant_id: tid,
           id_barang: restockTarget.id_barang || restockTarget.id,
           id_bahan_baku: targetUuid,
           nama_barang: restockTarget.nama_barang || restockTarget.nama_produk,
@@ -422,6 +444,8 @@ export default function Gudang() {
       setTimeout(() => setSuccess(''), 3500)
     } catch (err) {
       setError(err.message || 'Gagal memproses restock masuk.')
+    } finally {
+      setIsSubmittingRestock(false)
     }
   }
 
@@ -436,12 +460,14 @@ export default function Gudang() {
 
   const handleConfirmOpname = async (e) => {
     e.preventDefault()
+    if (isSubmittingOpname) return
     if (!canOpnameOrEdit) return setError('Akses ditolak: Role Anda tidak diizinkan melakukan stock opname.')
     const realQtyNum = parseFloat(opnameRealQty)
     if (isNaN(realQtyNum) || realQtyNum < 0) {
       return setError('Stok fisik aktual harus berupa angka 0 atau lebih.')
     }
 
+    setIsSubmittingOpname(true)
     try {
       const selisih = realQtyNum - (parseFloat(opnameTarget.stok) || 0)
       let opnameQuery = opnameTarget.id
@@ -456,8 +482,9 @@ export default function Gudang() {
             updated_at: new Date().toISOString()
           }).eq('id_bahan_baku', opnameTarget.id_barang)
 
-      if (activeTenant?.id && typeof opnameQuery.eq === 'function') {
-        opnameQuery = opnameQuery.eq('tenant_id', activeTenant.id)
+      const tid = activeTenant?.id || profile?.tenant_id
+      if (tid && typeof opnameQuery.eq === 'function') {
+        opnameQuery = opnameQuery.eq('tenant_id', tid)
       }
 
       const { error: updErr } = await opnameQuery
@@ -470,6 +497,8 @@ export default function Gudang() {
       setTimeout(() => setSuccess(''), 3500)
     } catch (err) {
       setError(err.message || 'Gagal menyimpan penyesuaian stock opname.')
+    } finally {
+      setIsSubmittingOpname(false)
     }
   }
 
@@ -1303,9 +1332,10 @@ export default function Gudang() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-soft text-primary-foreground font-bold shadow-md active:scale-[0.98]"
+                  disabled={isSubmittingRestock}
+                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-soft text-primary-foreground font-bold shadow-md active:scale-[0.98] disabled:opacity-50"
                 >
-                  Konfirmasi Restock Masuk
+                  {isSubmittingRestock ? 'Menyimpan...' : 'Konfirmasi Restock Masuk'}
                 </button>
               </div>
             </form>
@@ -1390,9 +1420,10 @@ export default function Gudang() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-soft text-primary-foreground font-bold shadow-md active:scale-[0.98]"
+                  disabled={isSubmittingOpname}
+                  className="px-4 py-2 rounded-xl bg-primary hover:bg-primary-soft text-primary-foreground font-bold shadow-md active:scale-[0.98] disabled:opacity-50"
                 >
-                  Simpan Penyesuaian Opname
+                  {isSubmittingOpname ? 'Menyimpan...' : 'Simpan Penyesuaian Opname'}
                 </button>
               </div>
             </form>

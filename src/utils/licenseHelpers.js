@@ -4,31 +4,184 @@
  * cryptographic license key verification, and direct-sales renewal orders.
  */
 
+export const SKEMA_B2_PLANS = [
+  {
+    code: 'starter',
+    name: 'STARTER',
+    tagline: '1 Cabang · 3 User · Pilih 1 Mode (Cafe / Carwash)',
+    description: 'Ideal untuk 1 outlet Cafe atau Carwash mandiri.',
+    maxBranches: 1,
+    maxUsers: 3,
+    isPopular: false,
+    cycles: {
+      MONTHLY: { totalPrice: 79000, monthlyEquivalent: 79000, durationMonths: 1, durationDays: 30, label: 'Bulanan' },
+      QUARTERLY: { totalPrice: 207000, monthlyEquivalent: 69000, durationMonths: 3, durationDays: 90, label: '3 Bulanan' },
+      ANNUAL: { totalPrice: 720000, monthlyEquivalent: 60000, durationMonths: 12, durationDays: 365, label: 'Tahunan' }
+    },
+    features: [
+      '1 Cabang · Maks. 3 User Operasional',
+      'Pilih 1 Mode Bisnis (CAFE atau CARWASH)',
+      'Maks. 2 Kantong Kas/Bank & Stok Manual',
+      'Rekap Tugas Cuci Dasar & Laporan Harian',
+      'Void Sederhana & Struk Thermal 58/80mm',
+      'Aktivasi Instan via Midtrans Snap'
+    ]
+  },
+  {
+    code: 'pro',
+    name: 'PRO',
+    tagline: '1 Cabang · 15 User · Semua Mode termasuk HYBRID',
+    description: 'Paket utama dengan seluruh fitur POS & akuntansi.',
+    maxBranches: 1,
+    maxUsers: 15,
+    isPopular: true,
+    cycles: {
+      MONTHLY: { totalPrice: 199000, monthlyEquivalent: 199000, durationMonths: 1, durationDays: 30, label: 'Bulanan' },
+      QUARTERLY: { totalPrice: 537000, monthlyEquivalent: 179000, durationMonths: 3, durationDays: 90, label: '3 Bulanan' },
+      ANNUAL: { totalPrice: 1788000, monthlyEquivalent: 149000, durationMonths: 12, durationDays: 365, label: 'Tahunan' }
+    },
+    features: [
+      '1 Cabang · Maks. 15 User RBAC',
+      'Mode Hybrid Terpadu (Cafe + Carwash)',
+      'Split Payment, Open Bill & Void Restore',
+      'Resep BOM, Kalkulator HPP & Owner Prive',
+      'Buku Besar & Laporan SAK EMKM Resmi',
+      'CRM Plat Loyalitas & Komisi Kru Penuh'
+    ]
+  },
+  {
+    code: 'enterprise',
+    name: 'ENTERPRISE',
+    tagline: '3 Cabang (+Rp 99rb/bln) · 50 User · HYBRID',
+    description: 'Untuk grup multi-cabang, API & kontrol akses penuh.',
+    maxBranches: 3,
+    maxUsers: 50,
+    isPopular: false,
+    cycles: {
+      MONTHLY: { totalPrice: 399000, monthlyEquivalent: 399000, durationMonths: 1, durationDays: 30, label: 'Bulanan' },
+      QUARTERLY: { totalPrice: 1047000, monthlyEquivalent: 349000, durationMonths: 3, durationDays: 90, label: '3 Bulanan' },
+      ANNUAL: { totalPrice: 3588000, monthlyEquivalent: 299000, durationMonths: 12, durationDays: 365, label: 'Tahunan' }
+    },
+    features: [
+      '3 Cabang (+Rp 990rb/thn per cabang) · 50 User',
+      'Semua Fitur RelayPOS PRO Termasuk',
+      'Konsolidasi Multi-Cabang & Co-Owner',
+      'Bank Mandiri Email Mutation Inbox Sync',
+      'AI Executive Studio & Tenant API Key',
+      'Custom Role Overrides RBAC Terpusat'
+    ]
+  }
+]
+
+const TIER_ALIAS_MAP = {
+  starter: 'starter',
+  basic: 'starter',
+  basic_annual: 'starter',
+  starter_annual: 'starter',
+  pro: 'pro',
+  pro_annual: 'pro',
+  enterprise: 'enterprise',
+  enterprise_annual: 'enterprise',
+  enterprise_founder: 'enterprise',
+  ultimate: 'enterprise'
+}
+
+export function normalizeTierCode(rawTier) {
+  return TIER_ALIAS_MAP[String(rawTier || '').trim().toLowerCase()] || 'pro'
+}
+
+export function resolveBillingPlan(rawTier = 'pro', rawCycle = 'ANNUAL') {
+  const tierCode = normalizeTierCode(rawTier)
+  const plan = SKEMA_B2_PLANS.find((p) => p.code === tierCode) || SKEMA_B2_PLANS[1]
+  const cycleKey = String(rawCycle || 'ANNUAL').trim().toUpperCase()
+  const cycle = plan.cycles[cycleKey] || plan.cycles.ANNUAL
+  return {
+    tierCode: plan.code,
+    planName: plan.name,
+    billingCycle: plan.cycles[cycleKey] ? cycleKey : 'ANNUAL',
+    maxBranches: plan.maxBranches,
+    maxUsers: plan.maxUsers,
+    ...cycle
+  }
+}
+
+export function parseMidtransReturnOrderId(search = '') {
+  try {
+    const params = new URLSearchParams(String(search || ''))
+    const directOrderId = (params.get('midtrans_order_id') || '').trim()
+    if (directOrderId) return directOrderId
+    const fallbackOrderId = (params.get('order_id') || '').trim()
+    return /^RLPOS-/i.test(fallbackOrderId) ? fallbackOrderId : ''
+  } catch {
+    return ''
+  }
+}
+
+export function clearMidtransReturnOrderId() {
+  if (typeof window === 'undefined' || !window.history?.replaceState) return
+  try {
+    const url = new URL(window.location.href)
+    let changed = false
+    if (url.searchParams.has('midtrans_order_id')) {
+      url.searchParams.delete('midtrans_order_id')
+      changed = true
+    }
+    const orderIdParam = (url.searchParams.get('order_id') || '').trim()
+    if (/^RLPOS-/i.test(orderIdParam)) {
+      url.searchParams.delete('order_id')
+      url.searchParams.delete('status_code')
+      url.searchParams.delete('transaction_status')
+      changed = true
+    }
+    if (!changed) return
+    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
+  } catch {
+    // ignore URL errors
+  }
+}
+
 export const LICENSE_TIERS = {
+  starter: {
+    code: 'starter',
+    name: 'RelayPOS Starter (Lisensi Tahunan)',
+    price: 720000,
+    durationMonths: 12,
+    features: SKEMA_B2_PLANS[0].features
+  },
+  pro: {
+    code: 'pro',
+    name: 'RelayPOS Pro Enterprise (Lisensi Tahunan)',
+    price: 1788000,
+    durationMonths: 12,
+    features: SKEMA_B2_PLANS[1].features
+  },
+  enterprise: {
+    code: 'enterprise',
+    name: 'RelayPOS Multi-Branch Enterprise (Lisensi Tahunan)',
+    price: 3588000,
+    durationMonths: 12,
+    features: SKEMA_B2_PLANS[2].features
+  },
   PRO_ANNUAL: {
     code: 'PRO_ANNUAL',
     name: 'RelayPOS Pro Enterprise (Lisensi Tahunan)',
-    price: 3600000,
+    price: 1788000,
     durationMonths: 12,
-    features: [
-      'Unlimited Transaksi Kasir POS (Carwash & Cafe)',
-      'Sistem Antrean Estafet Realtime (Slot Bay & Cafe)',
-      'General Ledger Double-Entry & Valuasi Stok BOM',
-      'Laporan Laba Rugi & Neraca Konsolidasi Realtime',
-      'Multi-User RBAC (Owner, Admin, Kasir)',
-      'Integrasi WhatsApp CRM & Kupon Otomatis'
-    ]
+    features: SKEMA_B2_PLANS[1].features
   },
   BASIC_ANNUAL: {
     code: 'BASIC_ANNUAL',
     name: 'RelayPOS Starter Single-Module',
-    price: 2400000,
+    price: 720000,
     durationMonths: 12,
-    features: [
-      'Kasir POS Modul Tunggal',
-      'Manajemen Stok Sederhana',
-      'Laporan Penjualan Harian'
-    ]
+    features: SKEMA_B2_PLANS[0].features
+  },
+  ENTERPRISE_ANNUAL: {
+    code: 'ENTERPRISE_ANNUAL',
+    name: 'RelayPOS Multi-Branch Enterprise (Lisensi Tahunan)',
+    price: 3588000,
+    durationMonths: 12,
+    features: SKEMA_B2_PLANS[2].features
   }
 }
 
@@ -140,9 +293,13 @@ export const buildWhatsAppRenewalLink = ({
   tenantName = 'Outlet Carwash & Cafe',
   tenantId = 'tenant_jb_enterprise',
   planCode = 'PRO_ANNUAL',
+  billingCycle = 'ANNUAL',
   currentExpiry = ''
 }) => {
-  const plan = LICENSE_TIERS[planCode] || LICENSE_TIERS.PRO_ANNUAL
+  const legacyPlan = LICENSE_TIERS[planCode]
+  const resolved = resolveBillingPlan(planCode, billingCycle)
+  const planName = legacyPlan?.name || `RelayPOS ${resolved.planName}`
+  const price = resolved.totalPrice
   let cleanPhone = developerPhone.replace(/\D/g, '')
   if (cleanPhone.startsWith('0')) {
     cleanPhone = '62' + cleanPhone.slice(1)
@@ -157,8 +314,8 @@ export const buildWhatsAppRenewalLink = ({
     ``,
     `• *Nama Toko / Outlet:* ${tenantName}`,
     `• *ID Tenant:* ${tenantId}`,
-    `• *Paket Lisensi:* ${plan.name}`,
-    `• *Tarif:* Rp ${plan.price.toLocaleString('id-ID')} / Tahun`,
+    `• *Paket Lisensi:* ${planName} (${resolved.label})`,
+    `• *Tarif:* Rp ${price.toLocaleString('id-ID')} / ${resolved.durationMonths} Bulan`,
     currentExpiry ? `• *Masa Berlaku Saat Ini:* ${new Date(currentExpiry).toLocaleDateString('id-ID')}` : null,
     ``,
     `Mohon kirimkan nomor rekening transfer dan instruksi invoice aktivasi. Terima kasih!`

@@ -1,76 +1,108 @@
-import React, { useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   ShieldCheck,
   AlertTriangle,
-  Clock,
   Key,
-  ExternalLink,
-  CreditCard,
-  Building,
   CheckCircle,
-  Copy,
-  Check,
-  HelpCircle,
-  Send,
-  Calendar
+  Calendar,
+  RefreshCw
 } from 'lucide-react'
 import {
   evaluateLicenseStatus,
-  buildWhatsAppRenewalLink,
-  LICENSE_TIERS
+  LICENSE_TIERS,
+  clearMidtransReturnOrderId,
+  parseMidtransReturnOrderId,
+  resolveBillingPlan
 } from '../../utils/licenseHelpers'
-import { DEVELOPER_CONFIG } from '../../constants/erpConfig'
+import PricingSection from '../billing/PricingSection'
 
 const LicenseManager = ({
   licenseData,
-  storeName = 'Outlet Carwash & Cafe',
-  onActivateKey
+  onStartMidtransPayment,
+  onCheckPaymentStatus
 }) => {
-  const [copiedAccount, setCopiedAccount] = useState(false)
-  const [inputKey, setInputKey] = useState('')
   const [activationError, setActivationError] = useState('')
   const [activationSuccess, setActivationSuccess] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [loadingPlanKey, setLoadingPlanKey] = useState('')
+  const [pendingOrderId, setPendingOrderId] = useState(() =>
+    typeof window !== 'undefined' ? parseMidtransReturnOrderId(window.location.search) : ''
+  )
+  const [isCheckingOrder, setIsCheckingOrder] = useState(false)
+  const initialCycle = typeof window !== 'undefined'
+    ? (new URLSearchParams(window.location.search).get('cycle') || 'ANNUAL').toUpperCase()
+    : 'ANNUAL'
+  const autoCheckedRef = useRef('')
 
   const licenseStatus = evaluateLicenseStatus(licenseData)
-  const currentPlan = LICENSE_TIERS[licenseData?.tier] || LICENSE_TIERS.PRO_ANNUAL
+  const resolvedCurrent = resolveBillingPlan(licenseData?.tier || 'pro', 'ANNUAL')
+  const currentPlan = LICENSE_TIERS[licenseData?.tier] || LICENSE_TIERS[resolvedCurrent.tierCode] || LICENSE_TIERS.PRO_ANNUAL
 
-  const renewalWhatsAppUrl = buildWhatsAppRenewalLink({
-    developerPhone: DEVELOPER_CONFIG.whatsappNumber,
-    tenantName: storeName,
-    tenantId: licenseData?.tenant_id || 'tenant_jb_enterprise',
-    planCode: currentPlan.code,
-    currentExpiry: licenseData?.expires_at
-  })
-
-  const handleCopyBank = () => {
-    if (navigator?.clipboard) {
-      navigator.clipboard.writeText(DEVELOPER_CONFIG.bankAccount)
-      setCopiedAccount(true)
-      setTimeout(() => setCopiedAccount(false), 2000)
+  const handleCheckPaymentOrder = async (orderId) => {
+    if (!orderId || !onCheckPaymentStatus) return
+    try {
+      setIsCheckingOrder(true)
+      setActivationError('')
+      const res = await onCheckPaymentStatus(orderId)
+      if (res?.status === 'PAID') {
+        setActivationSuccess(`Pembayaran order ${orderId} terverifikasi! Masa aktif lisensi telah diperpanjang.`)
+        setPendingOrderId('')
+        clearMidtransReturnOrderId()
+      } else {
+        setActivationSuccess(`Status pembayaran order ${orderId}: ${res?.status || 'PENDING'}.`)
+      }
+    } catch (err) {
+      setActivationError(err?.message || 'Gagal memeriksa status pembayaran Midtrans.')
+    } finally {
+      setIsCheckingOrder(false)
     }
   }
 
-  const handleKeySubmit = async (e) => {
-    e.preventDefault()
-    setActivationError('')
-    setActivationSuccess('')
-    if (!inputKey.trim()) {
-      setActivationError('Silakan masukkan Kode Serial Lisensi aktivasi.')
+  useEffect(() => {
+    if (!pendingOrderId || !onCheckPaymentStatus || autoCheckedRef.current === pendingOrderId) return undefined
+    autoCheckedRef.current = pendingOrderId
+    let active = true
+    onCheckPaymentStatus(pendingOrderId)
+      .then((res) => {
+        if (!active) return
+        if (res?.status === 'PAID') {
+          setActivationSuccess(`Pembayaran order ${pendingOrderId} terverifikasi! Masa aktif lisensi telah diperpanjang.`)
+          setPendingOrderId('')
+          clearMidtransReturnOrderId()
+        } else {
+          setActivationSuccess(`Status pembayaran order ${pendingOrderId}: ${res?.status || 'PENDING'}.`)
+        }
+      })
+      .catch((err) => {
+        autoCheckedRef.current = ''
+        if (active) setActivationError(err?.message || 'Gagal memeriksa status pembayaran Midtrans.')
+      })
+    return () => { active = false }
+  }, [pendingOrderId, onCheckPaymentStatus])
+
+  const handleSelectMidtransPlan = async (tierCode, billingCycle) => {
+    if (!onStartMidtransPayment) {
+      setActivationError('Layanan pembayaran Midtrans belum tersambung di sesi ini.')
       return
     }
-
+    const key = `${tierCode}_${billingCycle}`
     try {
-      setIsSubmitting(true)
-      if (onActivateKey) {
-        await onActivateKey(inputKey.trim())
-        setActivationSuccess('Kode lisensi berhasil diaktivasi! Masa aktif sistem telah diperpanjang.')
-        setInputKey('')
+      setLoadingPlanKey(key)
+      setActivationError('')
+      setActivationSuccess('')
+      const returnUrl = typeof window !== 'undefined' ? `${window.location.origin}/admin?tab=license` : undefined
+      const res = await onStartMidtransPayment({ tierCode, billingCycle, returnUrl })
+      if (res?.simulated || res?.status === 'PAID') {
+        setActivationSuccess(`Pembayaran sandbox (${res?.orderId || 'LOCAL'}) berhasil! Lisensi diperpanjang otomatis.`)
+        return
+      }
+      if (res?.orderId) setPendingOrderId(res.orderId)
+      if (res?.redirectUrl && typeof window !== 'undefined') {
+        window.location.assign(res.redirectUrl)
       }
     } catch (err) {
-      setActivationError(err.message || 'Gagal mengaktivasi kode lisensi.')
+      setActivationError(err?.message || 'Gagal membuat transaksi Midtrans Snap.')
     } finally {
-      setIsSubmitting(false)
+      setLoadingPlanKey('')
     }
   }
 
@@ -86,7 +118,7 @@ const LicenseManager = ({
             </h3>
           </div>
           <p className="text-xs text-muted mt-1">
-            Informasi masa aktif lisensi tahunan, aktivasi serial key, dan perpanjangan langsung ke developer RelayPOS.
+            Informasi masa aktif lisensi, pembayaran otomatis Midtrans Snap, dan bantuan perpanjangan.
           </p>
         </div>
 
@@ -109,170 +141,93 @@ const LicenseManager = ({
         </div>
       </div>
 
-      {/* Grid Informasi Utama: 2 Kolom */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Kolom Kiri (2 Span): Detail Paket & Fitur */}
-        <div className="lg:col-span-2 space-y-5">
-          {/* Card Rincian Lisensi */}
-          <div className="bg-surface border border-border shadow-sm p-5 rounded-2xl space-y-4">
-            <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Key size={16} className="text-warning" />
-              Paket Lisensi Berjalan
-            </h4>
+      {/* Pilihan Paket & Checkout Otomatis Midtrans Snap (Skema B2) */}
+      <div className="bg-surface border border-border shadow-sm p-4 sm:p-5 rounded-2xl space-y-4">
+        <PricingSection
+          variant="checkout"
+          initialCycle={initialCycle}
+          activeTier={licenseData?.tier}
+          loadingPlanKey={loadingPlanKey}
+          onSelectPlan={handleSelectMidtransPlan}
+          title="Perpanjang atau Upgrade Paket (Midtrans Snap)"
+          description="Bayar via QRIS, Virtual Account, atau E-Wallet. Lisensi aktif otomatis setelah lunas."
+        />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-                <span className="text-muted block text-[10px] uppercase font-bold tracking-wider">Tipe Lisensi</span>
-                <span className="text-foreground font-extrabold text-sm mt-0.5 block">{currentPlan.name}</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-                <span className="text-muted block text-[10px] uppercase font-bold tracking-wider">ID Tenant Terdaftar</span>
-                <span className="text-primary font-mono font-bold text-xs mt-0.5 block">{licenseData?.tenant_id || 'tenant_jb_enterprise'}</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-                <span className="text-muted block text-[10px] uppercase font-bold tracking-wider">Kunci Serial Aktif</span>
-                <span className="text-muted font-mono text-xs mt-0.5 block">{licenseData?.license_key || 'RLPOS-DEMO-XXXX-YYYY'}</span>
-              </div>
-              <div className="p-3.5 rounded-xl bg-subsurface border border-border">
-                <span className="text-muted block text-[10px] uppercase font-bold tracking-wider">Masa Berlaku Sampai</span>
-                <span className="text-warning font-bold text-xs mt-0.5 block flex items-center gap-1.5">
-                  <Calendar size={13} />
-                  {licenseData?.expires_at ? new Date(licenseData.expires_at).toLocaleDateString('id-ID', {
-                    day: 'numeric',
-                    month: 'long',
-                    year: 'numeric'
-                  }) : '14 Hari Uji Coba'}
-                </span>
-              </div>
-            </div>
-
-            {/* Checklist Fitur */}
-            <div className="pt-2 border-t border-border">
-              <span className="text-muted text-xs font-bold block mb-2">Fitur Enterprise Termasuk:</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                {currentPlan.features.map((feat, idx) => (
-                  <div key={idx} className="flex items-start gap-2 text-muted">
-                    <CheckCircle size={14} className="text-success mt-0.5 shrink-0" />
-                    <span>{feat}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
+        {pendingOrderId && (
+          <div className="p-3.5 rounded-xl bg-primary-soft border border-primary/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+            <span className="text-primary-soft-foreground font-semibold">
+              Menunggu konfirmasi order Midtrans <span className="font-mono font-bold">{pendingOrderId}</span>
+            </span>
+            <button
+              type="button"
+              disabled={isCheckingOrder}
+              onClick={() => handleCheckPaymentOrder(pendingOrderId)}
+              className="min-h-[38px] px-4 rounded-full bg-primary text-primary-foreground font-bold text-xs inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw size={13} className={isCheckingOrder ? 'animate-spin' : ''} />
+              <span>{isCheckingOrder ? 'Memeriksa...' : 'Cek Status Pembayaran'}</span>
+            </button>
           </div>
+        )}
 
-          {/* Form Input Serial Key Aktivasi Baru */}
-          <div className="bg-surface border border-border shadow-sm p-5 rounded-2xl space-y-3">
-            <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Key size={16} className="text-primary" />
-              Aktivasi Kunci Lisensi Baru
-            </h4>
-            <p className="text-xs text-muted">
-              Setelah melakukan pembayaran perpanjangan, masukkan serial key yang diberikan oleh developer RelayPOS di bawah ini.
-            </p>
+        {activationError && (
+          <div className="p-3 rounded-xl bg-destructive-bg border border-destructive/30 text-destructive text-xs flex items-center gap-2">
+            <AlertTriangle size={14} className="shrink-0" />
+            <span>{activationError}</span>
+          </div>
+        )}
 
-            <form onSubmit={handleKeySubmit} className="space-y-3 pt-1">
-              <div className="flex flex-col sm:flex-row gap-2">
-                <input
-                  type="text"
-                  placeholder="Contoh: RLPOS-PRO-2027-ABCD-EFGH"
-                  value={inputKey}
-                  onChange={(e) => setInputKey(e.target.value.toUpperCase())}
-                  className="flex-1 bg-surface border border-border rounded-xl px-3.5 py-2.5 text-xs text-foreground font-mono uppercase focus:outline-none focus:border-ring"
-                />
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2.5 bg-primary hover:bg-primary-hover active:bg-primary-hover text-primary-foreground font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-colors shrink-0 disabled:opacity-50"
-                >
-                  <Key size={14} />
-                  <span>Aktivasi Serial Key</span>
-                </button>
-              </div>
+        {activationSuccess && (
+          <div className="p-3 rounded-xl bg-success-bg border border-success/30 text-success text-xs flex items-center gap-2">
+            <CheckCircle size={14} className="shrink-0" />
+            <span>{activationSuccess}</span>
+          </div>
+        )}
+      </div>
 
-              {activationError && (
-                <div className="p-3 rounded-xl bg-destructive-bg border border-destructive/30 text-destructive text-xs flex items-center gap-2">
-                  <AlertTriangle size={14} className="shrink-0" />
-                  <span>{activationError}</span>
-                </div>
-              )}
+      {/* Card Rincian Lisensi */}
+      <div className="bg-surface border border-border shadow-sm p-5 rounded-2xl space-y-4">
+        <h4 className="text-sm font-bold text-foreground flex items-center gap-2">
+          <Key size={16} className="text-warning" />
+          Paket Lisensi Berjalan
+        </h4>
 
-              {activationSuccess && (
-                <div className="p-3 rounded-xl bg-success-bg border border-success/30 text-success text-xs flex items-center gap-2">
-                  <CheckCircle size={14} className="shrink-0" />
-                  <span>{activationSuccess}</span>
-                </div>
-              )}
-            </form>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="p-3.5 rounded-xl bg-subsurface border border-border">
+            <span className="text-muted block text-[10px] uppercase font-bold tracking-wider">Tipe Lisensi</span>
+            <span className="text-foreground font-extrabold text-sm mt-0.5 block">{currentPlan.name}</span>
+          </div>
+          <div className="p-3.5 rounded-xl bg-subsurface border border-border">
+            <span className="text-muted block text-[10px] uppercase font-bold tracking-wider">ID Tenant Terdaftar</span>
+            <span className="text-primary font-mono font-bold text-xs mt-0.5 block">{licenseData?.tenant_id || 'tenant_jb_enterprise'}</span>
+          </div>
+          <div className="p-3.5 rounded-xl bg-subsurface border border-border">
+            <span className="text-muted block text-[10px] uppercase font-bold tracking-wider">Referensi Order / Lisensi</span>
+            <span className="text-muted font-mono text-xs mt-0.5 block">{licenseData?.license_key || 'RLPOS-DEMO-XXXX-YYYY'}</span>
+          </div>
+          <div className="p-3.5 rounded-xl bg-subsurface border border-border">
+            <span className="text-muted block text-[10px] uppercase font-bold tracking-wider">Masa Berlaku Sampai</span>
+            <span className="text-warning font-bold text-xs mt-0.5 block flex items-center gap-1.5">
+              <Calendar size={13} />
+              {licenseData?.expires_at ? new Date(licenseData.expires_at).toLocaleDateString('id-ID', {
+                day: 'numeric',
+                month: 'long',
+                year: 'numeric'
+              }) : '14 Hari Uji Coba'}
+            </span>
           </div>
         </div>
 
-        {/* Kolom Kanan: Card Order & Pembayaran Solo Founder */}
-        <div className="space-y-5">
-          {/* Card Direct Sales WhatsApp */}
-          <div className="bg-surface border border-border shadow-sm p-5 rounded-2xl border-success/30 bg-success-bg space-y-4">
-            <div className="flex items-center gap-2 text-success">
-              <Send size={18} />
-              <h4 className="text-sm font-black uppercase tracking-wide">Perpanjangan Cepat via WhatsApp</h4>
-            </div>
-
-            <p className="text-xs text-muted leading-relaxed">
-              Dapatkan faktur resmi, nomor rekening transfer, dan serial key langsung dari developer RelayPOS.
-            </p>
-
-            <div className="p-3 rounded-xl bg-subsurface border border-success/30 text-xs space-y-1">
-              <span className="text-[10px] text-muted uppercase font-bold block">Biaya Lisensi Tahunan:</span>
-              <span className="text-lg font-black text-success font-mono">
-                Rp {currentPlan.price.toLocaleString('id-ID')}
-              </span>
-              <span className="text-[10px] text-muted-dark block">/ 12 Bulan Penuh (Software Unlimited)</span>
-            </div>
-
-            <a
-              href={renewalWhatsAppUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-full py-3 bg-primary hover:bg-primary-hover active:bg-primary-hover text-primary-foreground font-black rounded-xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-sm"
-            >
-              <Send size={14} />
-              <span>Hubungi Developer via WhatsApp</span>
-              <ExternalLink size={12} />
-            </a>
-          </div>
-
-          {/* Rekening Pembayaran Resmi Pengembang */}
-          <div className="bg-surface border border-border shadow-sm p-5 rounded-2xl space-y-3 text-xs">
-            <h4 className="text-xs font-bold text-muted uppercase tracking-wider flex items-center gap-2">
-              <CreditCard size={15} className="text-primary" />
-              Rekening Pembayaran Pengembang
-            </h4>
-
-            <div className="p-3 rounded-xl bg-surface border border-border space-y-2">
-              <div className="flex justify-between items-center">
-                <span className="text-muted text-[10px] font-bold uppercase">Bank Pengembang:</span>
-                <span className="text-foreground font-bold">{DEVELOPER_CONFIG.bankName}</span>
+        {/* Checklist Fitur */}
+        <div className="pt-2 border-t border-border">
+          <span className="text-muted text-xs font-bold block mb-2">Fitur Enterprise Termasuk:</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-xs">
+            {currentPlan.features.map((feat, idx) => (
+              <div key={idx} className="flex items-start gap-2 text-muted">
+                <CheckCircle size={14} className="text-success mt-0.5 shrink-0" />
+                <span>{feat}</span>
               </div>
-              <div className="flex justify-between items-center">
-                <span className="text-muted text-[10px] font-bold uppercase">Nomor Rekening:</span>
-                <div className="flex items-center gap-1.5 font-mono text-primary font-bold">
-                  <span>{DEVELOPER_CONFIG.bankAccount}</span>
-                  <button
-                    onClick={handleCopyBank}
-                    className="p-1 hover:bg-surface-hover rounded text-muted hover:text-foreground transition-colors"
-                    title="Salin Nomor Rekening"
-                  >
-                    {copiedAccount ? <Check size={12} className="text-success" /> : <Copy size={12} />}
-                  </button>
-                </div>
-              </div>
-              <div className="flex justify-between items-center text-[10px] text-muted border-t border-slate-900 pt-1">
-                <span>Atas Nama:</span>
-                <span className="text-muted">{DEVELOPER_CONFIG.founderName}</span>
-              </div>
-            </div>
-
-            <p className="text-[10px] text-muted-dark leading-tight">
-              *Setelah transfer, kirimkan bukti transfer melalui WhatsApp agar serial key aktivasi segera di-generate.
-            </p>
+            ))}
           </div>
         </div>
       </div>

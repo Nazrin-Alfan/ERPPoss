@@ -62,7 +62,6 @@ import CRM from '../CRM'
 import Admin from '../Admin'
 import Konsolidasi from '../Konsolidasi'
 import Founder from '../Founder'
-import SuperAdmin from '../SuperAdmin'
 import Database from '../Database'
 
 import ExpenseDetailModal from '../../components/dashboard/ExpenseDetailModal'
@@ -95,7 +94,6 @@ describe('Phase 1.5: All 18 Production Pages & Critical Modals SSR Render Integr
     { name: 'Admin (/admin)', route: '/admin', Component: Admin, role: 'Owner', markers: ['Admin'] },
     { name: 'Konsolidasi (/konsolidasi)', route: '/konsolidasi', Component: Konsolidasi, role: 'Owner', markers: ['Ringkasan Finansial Multi-Cabang'] },
     { name: 'Founder (/founder)', route: '/founder', Component: Founder, role: 'Super Admin', markers: ['Founder'] },
-    { name: 'SuperAdmin (/super-admin)', route: '/super-admin', Component: SuperAdmin, role: 'Super Admin', markers: ['RelayPOS Founder Console'] },
     { name: 'Database (/database)', route: '/database', Component: Database, role: 'Super Admin', markers: ['Database'] }
   ]
 

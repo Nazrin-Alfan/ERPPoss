@@ -87,7 +87,6 @@ const WAVE4_3_CLEAN_FILES = [
 
 const WAVE4_4_CLEAN_FILES = [
   'src/pages/Founder.jsx',
-  'src/pages/SuperAdmin.jsx',
   'src/pages/Database.jsx'
 ]
 

@@ -19,6 +19,7 @@ build/
 *.env.*
 JB.env
 JB_dev.env.bak
+MIDTRANS KEY.txt
 
 # Local backups & Scratch Files
 supabase/.temp/
@@ -31,6 +32,8 @@ pulled_supabase_data/
 src/services/realSeedData*.json
 *.full_backup.json
 data_archive/
+document.md
+auditBeforeReleas.md
 
 # Agent sessions, memories, and artifacts
 .hermes/sessions/

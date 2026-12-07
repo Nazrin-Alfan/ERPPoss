@@ -2,63 +2,67 @@
  * Helper logika bisnis dan kalkulasi ROI untuk Halaman Promosi SaaS ERP
  */
 
+const ENTERPRISE_TIER = {
+  name: 'Enterprise Holding',
+  monthlyPrice: 399000,
+  quarterlyPrice: 1047000,
+  annualMonthlyPrice: 299000,
+  annualTotalPrice: 3588000,
+  badge: 'Skala Multi-Outlet & Holding',
+  description: 'Solusi korporasi untuk jaringan multi-cabang dengan konsolidasi grup usaha.',
+  features: [
+    'Semua Fitur RelayPOS PRO',
+    '3 Cabang (+Rp 99rb/bln · +Rp 990rb/thn per cabang)',
+    'Maksimal 50 User Operasional & RBAC Custom',
+    'Konsolidasi Keuangan Antar Cabang Real-Time',
+    'Bank Mandiri Email Mutation Inbox Sync',
+    'AI Executive Studio & Tenant API Key',
+    'Backup Cloud Otomatis Harian'
+  ],
+  recommended: false
+}
+
 export const PRICING_TIERS = {
   starter: {
     name: 'Starter Outlet',
-    monthlyPrice: 199000,
-    annualMonthlyPrice: 159000, // Diskon 20%
+    monthlyPrice: 79000,
+    quarterlyPrice: 207000,
+    annualMonthlyPrice: 60000,
+    annualTotalPrice: 720000,
     badge: 'Cocok untuk 1 Bisnis',
-    description: 'Solusi esensial untuk outlet cafe tunggal atau unit carwash mandiri.',
+    description: 'Solusi esensial untuk 1 outlet cafe tunggal atau 1 unit carwash mandiri.',
     features: [
       '1 Outlet / Cabang',
-      'Hingga 3 Akun Kasir',
-      'Kasir POS Touch-Ready Cepat',
-      'Manajemen Antrean Servis',
-      'Riwayat Transaksi Real-Time',
+      'Maksimal 3 User Operasional',
+      'Pilih 1 Mode Bisnis (CAFE atau CARWASH)',
+      'Kasir POS Touch-Ready & Antrean Servis',
+      'Maksimal 2 Kantong Kas/Bank & Stok Manual',
       'Dukungan Struk Thermal 58/80mm',
-      'Database Cloud Hosting Termasuk',
-      'Export Laporan Transaksi CSV'
+      'Database Cloud Hosting Termasuk'
     ],
     recommended: false
   },
   pro: {
     name: 'Pro Enterprise',
-    monthlyPrice: 399000,
-    annualMonthlyPrice: 319000, // Diskon 20%
+    monthlyPrice: 199000,
+    quarterlyPrice: 537000,
+    annualMonthlyPrice: 149000,
+    annualTotalPrice: 1788000,
     badge: 'Paling Populer & Best Value',
     description: 'Integrasi penuh Cafe + Carwash dengan akuntansi SAK EMKM dan CRM otomatis.',
     features: [
-      'Semua Fitur Starter',
-      'Multi-Bisnis (Cafe + Carwash Terpadu)',
-      'Resep & Inventori Bahan Baku BOM Otomatis',
-      'Peringatan Stok Kritis Gudang',
-      'Buku Kas & Rekonsiliasi 3 Rekening Bank',
-      'Laporan Keuangan SAK EMKM Resmi (PDF)',
-      'CRM Pelanggan & WhatsApp 1-Klik',
-      'Kalkulasi Komisi Kru & Kasbon Otomatis',
-      'Akun Kasir & Supervisor Tak Terbatas',
-      'Multi-Tenant Data Isolation'
+      '1 Outlet / Cabang · Maksimal 15 User RBAC',
+      'Semua Mode Bisnis termasuk HYBRID (Cafe + Carwash)',
+      'Split Payment, Open Bill & Void Restore Atomik',
+      'Resep & Inventori Bahan Baku BOM + Kalkulator HPP',
+      'Buku Besar Double-Entry & Laporan SAK EMKM Resmi',
+      'CRM Pelanggan Plat Nomor & WhatsApp 1-Klik',
+      'Kalkulasi Komisi Kru & Kasbon Otomatis'
     ],
     recommended: true
   },
-  ultimate: {
-    name: 'Multi-Branch Ultimate',
-    monthlyPrice: 799000,
-    annualMonthlyPrice: 639000, // Diskon 20%
-    badge: 'Skala Multi-Outlet & Holding',
-    description: 'Solusi korporasi untuk jaringan multi-cabang dengan konsolidasi grup usaha.',
-    features: [
-      'Semua Fitur Pro Enterprise',
-      'Hingga 5 Cabang Outlet',
-      'Konsolidasi Keuangan Antar Cabang',
-      'Multi-Gudang & Transfer Stok Antar Cabang',
-      'Hak Akses Custom & Audit Trail Penuh',
-      'Prioritas Setup & Pelatihan Staf',
-      'Backup Cloud Otomatis Harian',
-      'Dukungan Teknis VIP 24/7'
-    ],
-    recommended: false
-  }
+  enterprise: ENTERPRISE_TIER,
+  ultimate: ENTERPRISE_TIER
 }
 
 export const HOURLY_LABOR_RATE_IDR = 25000 // Rata-rata biaya efisiensi tenaga kerja per jam

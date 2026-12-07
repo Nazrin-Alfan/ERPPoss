@@ -123,7 +123,7 @@ const CRM = () => {
   }, [successToast])
 
   // Load CRM Data & Program Settings using crmService
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (isCancelled = () => false) => {
     setLoading(true)
     setErrorMessage(null)
     try {
@@ -131,6 +131,7 @@ const CRM = () => {
         aggregateCustomerCRMData(supabase, tenantId),
         getLoyaltyProgramSettings(supabase, tenantId)
       ])
+      if (isCancelled()) return
       setCustomerList(data || [])
       if (prog) {
         setProgramSettings(prog)
@@ -147,14 +148,16 @@ const CRM = () => {
       }
     } catch (err) {
       console.error('Error fetching CRM data:', err)
-      setErrorMessage('Gagal memuat data pelanggan & CRM: ' + (err.message || 'Terjadi kesalahan sistem.'))
+      if (!isCancelled()) setErrorMessage('Gagal memuat data pelanggan & CRM: ' + (err.message || 'Terjadi kesalahan sistem.'))
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }, [tenantId])
 
   useEffect(() => {
-    loadData()
+    let cancelled = false
+    loadData(() => cancelled)
+    return () => { cancelled = true }
   }, [loadData])
 
   // Handle Escape key to safely close all modals
@@ -429,7 +432,7 @@ const CRM = () => {
       c.rfm?.label || c.segment,
       c.daysSinceLastVisit || 0,
       c.totalVisits,
-      `${c.loyalty?.stamps || 0}/${STAMP_TARGET_DEFAULT}`,
+      `${c.loyalty?.stamps || 0}/${c.loyalty?.stampTarget || programSettings.target_stamps || STAMP_TARGET_DEFAULT}`,
       c.loyalty?.isRewardReady ? 'YA' : 'TIDAK',
       c.carwashSpent || 0,
       c.cafeSpent || 0,

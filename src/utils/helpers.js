@@ -51,11 +51,6 @@ export const parseDateSafe = (dateStr) => {
 
 export const getShiftForCashier = (cashierName) => {
   if (!cashierName) return 'Shift 1'
-  const name = cashierName.toUpperCase()
-  if (name === 'SYAFA') return 'Shift 2'
-  if (name === 'ALEXA') return 'Shift 1'
-  if (name === 'VIRA') return 'Shift 1'
-  
   const currentHour = new Date().getHours()
   return currentHour < 14 ? 'Shift 1' : 'Shift 2'
 }

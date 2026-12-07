@@ -62,6 +62,7 @@ export default function ReceiptCustomizer() {
   const [waTestPhone, setWaTestPhone] = useState('')
   const [waCopied, setWaCopied] = useState(false)
   const [saveSuccess, setSaveSuccess] = useState(false)
+  const [saveError, setSaveError] = useState('')
   const [isTestPrinting, setIsTestPrinting] = useState(false)
   const [isBtTesting, setIsBtTesting] = useState(false)
   const [btTestStatus, setBtTestStatus] = useState(null) // { type: 'success' | 'error', text: string }
@@ -71,9 +72,14 @@ export default function ReceiptCustomizer() {
   const hasBtSupport = btDiag.isSupported
 
   useEffect(() => {
-    const loaded = getReceiptConfig()
+    const cloudCfg = activeTenant?.receipt_config && typeof activeTenant.receipt_config === 'object'
+      ? activeTenant.receipt_config
+      : null
+    const loaded = cloudCfg && Object.keys(cloudCfg).length > 0
+      ? saveReceiptConfig(cloudCfg, activeTenant?.id)
+      : getReceiptConfig(activeTenant?.id)
     setConfig(loaded)
-  }, [])
+  }, [activeTenant?.id, activeTenant?.receipt_config])
 
   const handleChange = (field, value) => {
     setConfig(prev => {
@@ -81,26 +87,30 @@ export default function ReceiptCustomizer() {
         ...prev,
         [field]: value
       }
-      saveReceiptConfig(updated)
+      saveReceiptConfig(updated, activeTenant?.id)
       return updated
     })
   }
 
   const persistToCloudTenant = async (cfg) => {
-    if (!activeTenant?.id || typeof supabase.rpc !== 'function') return
-    try {
-      await supabase.rpc('fn_update_tenant_receipt_config', {
-        p_tenant_id: activeTenant.id,
-        p_config: cfg
-      })
-    } catch (err) {
-      console.warn('Sinkronisasi receipt_config ke DB dilewati:', err?.message || err)
-    }
+    if (!activeTenant?.id || typeof supabase.rpc !== 'function') return { ok: true }
+    const { error } = await supabase.rpc('fn_update_tenant_receipt_config', {
+      p_tenant_id: activeTenant.id,
+      p_config: cfg
+    })
+    if (error) return { ok: false, error }
+    return { ok: true }
   }
 
   const handleSave = async () => {
-    saveReceiptConfig(config)
-    await persistToCloudTenant(config)
+    setSaveError('')
+    saveReceiptConfig(config, activeTenant?.id)
+    const cloudRes = await persistToCloudTenant(config)
+    if (!cloudRes.ok) {
+      setSaveSuccess(false)
+      setSaveError(cloudRes.error?.message || 'Gagal menyinkronkan pengaturan struk ke server.')
+      return
+    }
     setSaveSuccess(true)
     setTimeout(() => {
       setSaveSuccess(false)
@@ -112,10 +122,16 @@ export default function ReceiptCustomizer() {
   }
 
   const executeReset = async () => {
+    setSaveError('')
     setConfig(DEFAULT_RECEIPT_CONFIG)
-    saveReceiptConfig(DEFAULT_RECEIPT_CONFIG)
-    await persistToCloudTenant(DEFAULT_RECEIPT_CONFIG)
+    saveReceiptConfig(DEFAULT_RECEIPT_CONFIG, activeTenant?.id)
+    const cloudRes = await persistToCloudTenant(DEFAULT_RECEIPT_CONFIG)
     setShowResetConfirm(false)
+    if (!cloudRes.ok) {
+      setSaveSuccess(false)
+      setSaveError(cloudRes.error?.message || 'Gagal mereset pengaturan struk di server.')
+      return
+    }
     setSaveSuccess(true)
     setTimeout(() => setSaveSuccess(false), 3000)
   }
@@ -386,7 +402,13 @@ export default function ReceiptCustomizer() {
         </div>
       )}
 
-      {/* Success Notification Alert */}
+      {/* Save Error / Success Notification Alert */}
+      {saveError && (
+        <div className="p-3.5 rounded-xl bg-destructive-bg border border-destructive/30 text-destructive text-xs font-semibold flex items-center gap-2 animate-fade-in shadow-sm">
+          <AlertCircle size={16} className="text-destructive shrink-0" />
+          <span>{saveError}</span>
+        </div>
+      )}
       {saveSuccess && (
         <div className="p-3.5 rounded-xl bg-success-bg border border-success/30 text-success text-xs font-semibold flex items-center justify-between animate-fade-in shadow-sm">
           <div className="flex items-center gap-2">

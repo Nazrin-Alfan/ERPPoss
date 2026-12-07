@@ -23,7 +23,7 @@ describe('LicenseManager SSR Render Component Test', () => {
 
     expect(html).toContain('Status Lisensi')
     expect(html).toContain('RLPOS-PRO-2026-TEST-KEY1')
-    expect(html).toContain('WhatsApp')
-    expect(html).toContain('Rekening Pembayaran Pengembang')
+    expect(html).toContain('Midtrans Snap')
+    expect(html).toContain('Paket Lisensi Berjalan')
   })
 })

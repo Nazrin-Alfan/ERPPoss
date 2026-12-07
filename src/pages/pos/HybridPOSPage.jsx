@@ -504,7 +504,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
       .map(p => ({ nama: p.nama_paket, ...p }))
   }, [carwashPackages])
 
-  const loadMasterData = async () => {
+  const loadMasterData = async (isCancelled = () => false) => {
     try {
       const results = await Promise.allSettled([
         applyTenantFilter(supabase.from('kasir').select('*').eq('is_active', true), effectiveTenantId),
@@ -524,6 +524,8 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
           )
         })()
       ])
+
+      if (isCancelled()) return
 
       const dbCashiers = results[0].status === 'fulfilled' ? results[0].value : { data: [] }
       const dbPayments = results[1].status === 'fulfilled' ? results[1].value : { data: [] }
@@ -649,6 +651,8 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
         console.warn('Fallback to static washing employees:', err)
       }
 
+      if (isCancelled()) return
+
       if (profile?.nama) {
         setSelectedCashier(profile.nama.toUpperCase())
       } else if (defaultCashiers && defaultCashiers.length > 0) {
@@ -739,7 +743,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     }
   }
 
-  const fetchTodayTransactions = async (targetDate = historyDate) => {
+  const fetchTodayTransactions = async (targetDate = historyDate, isCancelled = () => false) => {
     try {
       const dayStartIso = new Date(`${targetDate}T00:00:00`).toISOString()
       const dayEndIso = new Date(`${targetDate}T23:59:59.999`).toISOString()
@@ -803,6 +807,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
           return String(b.jam || '').localeCompare(String(a.jam || ''))
         })
 
+      if (isCancelled()) return
       setTodayTransactions(filtered.map(mapPosHistoryTransaction))
     } catch (err) {
       console.error('Error fetching today transactions:', err)
@@ -810,7 +815,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   }
 
   useEffect(() => {
-    fetchTodayTransactions(historyDate)
+    let cancelled = false
+    fetchTodayTransactions(historyDate, () => cancelled)
+    return () => { cancelled = true }
   }, [historyDate, effectiveTenantId])
 
   const filteredPendingBills = useMemo(() => {
@@ -919,15 +926,17 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   }, [inventoryList, inventorySearchQuery, inventoryFilter])
 
   useEffect(() => {
+    let cancelled = false
     if (activeTab === 'pending') {
       fetchPendingBills()
     } else if (activeTab === 'history') {
-      fetchTodayTransactions(historyDate)
+      fetchTodayTransactions(historyDate, () => cancelled)
     } else if (activeTab === 'inventory') {
       fetchInventory()
     } else if (activeTab === 'expense') {
       fetchTodayExpenses()
     }
+    return () => { cancelled = true }
   }, [activeTab, effectiveTenantId])
 
   const fetchTodayExpenses = async () => {
@@ -1032,6 +1041,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
           kategori: isCasbon ? `Casbon - ${posExpenseForm.karyawan}` : posExpenseForm.kategori,
           nominal: parseFloat(posExpenseForm.nominal),
           nama_pengeluaran: isCasbon ? `Casbon ${posExpenseForm.karyawan} (${posExpenseForm.keterangan})` : posExpenseForm.keterangan,
+          pos: 'SALDO CASH',
           id_bahan_baku: targetBahanId,
           karyawan_id: isUuid(targetKaryawanId) ? targetKaryawanId : null,
           qty: targetQty,
@@ -1076,6 +1086,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
           ...cleanPayload,
           id: newExpId,
           id_pengeluaran: newExpId,
+          pos: 'SALDO CASH',
           id_bahan_baku: isUuid(cleanPayload.id_bahan_baku) ? cleanPayload.id_bahan_baku : null,
           ...(isUuid(cleanPayload.karyawan_id) ? { karyawan_id: cleanPayload.karyawan_id } : {}),
           tenant_id: effectiveTenantId,
@@ -1660,6 +1671,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   }
 
   useEffect(() => {
+    let cancelled = false
     setCart([])
     setHasCarwash(false)
     setEditingStrukId(null)
@@ -1673,8 +1685,9 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
     setPendingBills([])
     setTodayTransactions([])
     setTodayExpenses([])
-    loadMasterData()
+    loadMasterData(() => cancelled)
     checkTodayStartingCapital()
+    return () => { cancelled = true }
   }, [effectiveTenantId])
 
   // Auto-fill car details based on plate number

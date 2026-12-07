@@ -3,6 +3,8 @@ import React from 'react'
 import { renderToString } from 'react-dom/server'
 import Finance from '../Finance.jsx'
 
+import { groupDailyPosCashflows } from '../../utils/financeHelpers'
+
 // Mock Supabase Client
 vi.mock('../../supabaseClient', () => ({
   supabase: {
@@ -59,5 +61,17 @@ describe('Finance Page Component Tests', () => {
     expect(html).toContain('Semua Kategori')
     expect(html).toContain('Total Kas Bersih (All-time)')
     expect(html).toContain('Kas Laci Kasir')
+    expect(html).toContain('Ringkas POS')
+    expect(html).toContain('Detail Semua Struk')
+
+    const rolled = groupDailyPosCashflows([
+      { id_cashflow: 'CF-POS-1', id_sumber: 'CF-POS-1', tanggal: '2026-12-04', jenis: 'Pemasukan', kategori: 'Pendapatan Kasir', pos: 'SALDO CASH', pemasukan: 50000, pengeluaran: 0 },
+      { id_cashflow: 'CF-SETTLE-2', id_sumber: 'CF-SETTLE-2', tanggal: '2026-12-04', jenis: 'Pemasukan', kategori: 'Pendapatan Kasir', pos: 'SALDO CASH', pemasukan: 75000, pengeluaran: 0 },
+      { id_cashflow: 'cf-exp-1', tanggal: '2026-12-04', jenis: 'Pengeluaran Bersama', kategori: 'Operasional', pos: 'SALDO CASH', pemasukan: 0, pengeluaran: 20000 }
+    ])
+    expect(rolled).toHaveLength(2)
+    expect(rolled[0].isPosSummaryGroup).toBe(true)
+    expect(rolled[0].pemasukan).toBe(125000)
+    expect(rolled[1].id_cashflow).toBe('cf-exp-1')
   })
 })

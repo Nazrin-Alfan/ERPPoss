@@ -3,15 +3,15 @@
  * Menjamin kecocokan kategori secara ketat (strict), dengan normalisasi case-insensitive
  * dan pemisahan eksplisit antara Kopi/Coffee dan Non-Coffee/Teh.
  */
-export const normalizeCategory = (cat) => {
+export const normalizeMenuCategory = (cat) => {
   return String(cat || '').trim().toLowerCase()
 }
 
 export const isCategoryMatch = (itemCat, selectedCat) => {
-  const normSelected = normalizeCategory(selectedCat)
+  const normSelected = normalizeMenuCategory(selectedCat)
   if (!normSelected || normSelected === 'semua' || normSelected === 'all') return true
 
-  const normItem = normalizeCategory(itemCat)
+  const normItem = normalizeMenuCategory(itemCat)
   if (!normItem) return false
 
   // 1. Exact match (case-insensitive & trimmed)

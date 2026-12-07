@@ -1,7 +1,9 @@
 import React, { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { useAppTheme } from '../context/ThemeContext'
 import RelayLogo from '../components/brand/RelayLogo'
+import PricingSection from '../components/billing/PricingSection'
 import {
   ArrowRight,
   BookOpen,
@@ -15,9 +17,11 @@ import {
   LogIn,
   Maximize2,
   Monitor,
+  Moon,
   Package,
   Printer,
   ShieldCheck,
+  Sun,
   Users,
   X
 } from 'lucide-react'
@@ -156,62 +160,160 @@ const CORE_FEATURES = [
   }
 ]
 
-const METRICS_STRIP = [
-  { label: 'Tata Letak Kasir', value: '64:36 Split-Station' },
-  { label: 'Akuntansi Inti', value: '100% Double-Entry' },
-  { label: 'Arsitektur Mode', value: '3 Tipe Bisnis' },
-  { label: 'Printer Struk', value: '58mm / 80mm BT' }
+const HERO_PREVIEW_TABS = [
+  {
+    id: 'pos',
+    label: 'POS Estafet',
+    kpiTitle: 'LIVE REVENUE SHIFT • OUTLET SUDIRMAN',
+    kpiValue: 'Rp 18.420.000',
+    kpiBadge: '+14.2% vs Kemarin',
+    leftTitle: 'KATALOG HYBRID',
+    leftCount: '24 ITEM AKTIF',
+    rows: [
+      { name: 'Cuci Hidrolik + Wax (SUV)', amount: 'Rp 85.000' },
+      { name: 'Es Kopi Susu Gula Aren', amount: 'Rp 24.000' },
+      { name: 'Fogging Kabin Anti-Bakteri', amount: 'Rp 45.000' }
+    ],
+    rightTitle: 'CHECKOUT ESTAFET',
+    plate: 'B 1842 KXZ · Bay 02',
+    totalLabel: 'Total Tagihan',
+    totalValue: 'Rp 154.000',
+    cta: 'Bayar & Cetak Struk 58mm'
+  },
+  {
+    id: 'kanban',
+    label: 'Kanban Bay',
+    kpiTitle: 'ANTRIAN LIVE • 3 BAY AKTIF',
+    kpiValue: '6 Kendaraan',
+    kpiBadge: 'Rata-rata 28 mnt',
+    leftTitle: 'STATUS PENGERJAAN',
+    leftCount: 'REAL-TIME SYNC',
+    rows: [
+      { name: 'Bay 01 · B 9012 UYZ (Cuci Salju)', amount: 'Proses · 14m' },
+      { name: 'Bay 02 · B 1842 KXZ (Hidrolik + Wax)', amount: 'Selesai · Siap' },
+      { name: 'Antre · D 4410 ABC (Interior Detailing)', amount: 'Menunggu' }
+    ],
+    rightTitle: 'ALOKASI KOMISI KRU',
+    plate: 'Pencuci 1 & 2 · 50:50',
+    totalLabel: 'Komisi Otomatis',
+    totalValue: 'Rp 25.500',
+    cta: 'Serahkan ke Kasir POS'
+  },
+  {
+    id: 'emkm',
+    label: 'SAK EMKM',
+    kpiTitle: 'INVARIAN BUKU BESAR • PERIODE BERJALAN',
+    kpiValue: 'Debit = Kredit',
+    kpiBadge: '0 Selisih Jurnal',
+    leftTitle: 'RINGKASAN LABA RUGI',
+    leftCount: 'DOUBLE-ENTRY',
+    rows: [
+      { name: '4-101 Pendapatan Carwash & Cafe', amount: 'Rp 48.950.000' },
+      { name: '5-101 Beban Pokok Bahan (BOM)', amount: 'Rp 14.210.000' },
+      { name: '6-102 Beban Komisi & Operasional', amount: 'Rp 9.640.000' }
+    ],
+    rightTitle: 'SALDO LIKUIDITAS',
+    plate: 'Kas Tunai + Bank/QRIS',
+    totalLabel: 'Laba Bersih',
+    totalValue: 'Rp 25.100.000',
+    cta: 'Ekspor Laporan SAK EMKM'
+  },
+  {
+    id: 'crm',
+    label: 'CRM WA',
+    kpiTitle: 'RETENSI PLAT NOMOR & KUPON',
+    kpiValue: '1.284 Member',
+    kpiBadge: '38% Repeat Rate',
+    leftTitle: 'PELANGGAN TERDETEKSI',
+    leftCount: 'STAMP LOYALTY',
+    rows: [
+      { name: 'B 1842 KXZ · Andi Pratama (9/10 Stamp)', amount: 'VIP · 1x Lagi' },
+      { name: 'B 2719 RFS · Sinta Dewi (10/10 Stamp)', amount: 'Klaim Gratis' },
+      { name: 'D 7711 KLM · Hendra Wijaya (4/10 Stamp)', amount: 'Loyal' }
+    ],
+    rightTitle: 'STRUK DIGITAL WA',
+    plate: '0812-••••-8890',
+    totalLabel: 'Klaim Reward',
+    totalValue: 'Atomik DB',
+    cta: 'Kirim Sapaan WhatsApp'
+  }
+]
+
+const HERO_SPECS = [
+  { value: '< 50ms', label: 'Checkout Lokal', tone: 'text-foreground' },
+  { value: '100%', label: 'Jurnal Seimbang', tone: 'text-success' },
+  { value: '58mm', label: 'Thermal Bluetooth', tone: 'text-foreground' }
 ]
 
 const LandingPage = () => {
   const { user } = useAuth()
+  const themeCtx = useAppTheme() || {}
+  const resolvedMode = themeCtx.resolvedMode || 'light'
+  const toggleSurfaceMode = themeCtx.toggleSurfaceMode || (() => {})
+  const [heroTabId, setHeroTabId] = useState(HERO_PREVIEW_TABS[0].id)
   const [selectedScreenshotId, setSelectedScreenshotId] = useState(SCREENSHOT_SHOWCASE[0].id)
   const [zoomedShot, setZoomedShot] = useState(null)
 
+  const activeHeroTab =
+    HERO_PREVIEW_TABS.find((t) => t.id === heroTabId) || HERO_PREVIEW_TABS[0]
   const activeShot =
     SCREENSHOT_SHOWCASE.find((s) => s.id === selectedScreenshotId) || SCREENSHOT_SHOWCASE[0]
 
   return (
     <div className="min-h-screen bg-canvas text-foreground">
       {/* Sticky Navbar */}
-      <header className="sticky top-0 z-40 h-16 bg-surface/95 border-b border-border">
+      <header className="sticky top-0 z-40 h-16 bg-surface border-b border-border">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5 shrink-0">
             <RelayLogo size="sm" />
-            <div className="leading-none">
+            <div className="leading-none whitespace-nowrap">
               <span className="font-bold text-sm tracking-wide text-foreground uppercase">RelayPOS</span>
-              <span className="hidden sm:block text-[10px] text-muted mt-0.5">
+              <span className="hidden xl:block text-[10px] text-muted mt-0.5">
                 SaaS ERP &amp; Kasir Estafet
               </span>
             </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-5 text-xs font-semibold text-muted">
-            <a href="#screenshots" className="hover:text-foreground transition-colors">
-              Screenshot Aplikasi
+          <nav className="hidden lg:flex items-center gap-6 text-xs font-semibold text-muted whitespace-nowrap">
+            <a href="#screenshots" className="hover:text-foreground transition-colors whitespace-nowrap">
+              Tampilan
             </a>
-            <a href="#model-bisnis" className="hover:text-foreground transition-colors">
+            <a href="#model-bisnis" className="hover:text-foreground transition-colors whitespace-nowrap">
               Mode Bisnis
             </a>
-            <a href="#fitur" className="hover:text-foreground transition-colors">
-              Fitur Utama
+            <a href="#fitur" className="hover:text-foreground transition-colors whitespace-nowrap">
+              Fitur
             </a>
-            <a href="#beta" className="hover:text-foreground transition-colors">
-              Beta 30 Hari
+            <a href="#harga" className="hover:text-foreground transition-colors whitespace-nowrap">
+              Harga
             </a>
             <Link
               to="/panduan"
-              className="inline-flex items-center gap-1.5 text-primary hover:underline transition-colors"
+              className="inline-flex items-center gap-1.5 text-primary hover:underline transition-colors whitespace-nowrap"
             >
               <BookOpen size={14} strokeWidth={1.75} />
-              <span>Panduan Pengguna</span>
+              <span>Panduan</span>
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 whitespace-nowrap">
+            <button
+              type="button"
+              onClick={toggleSurfaceMode}
+              aria-label={resolvedMode === 'dark' ? 'Ubah ke mode terang' : 'Ubah ke mode gelap'}
+              title={resolvedMode === 'dark' ? 'Mode Terang (Light)' : 'Mode Gelap (Pure Carbon)'}
+              className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-lg bg-subsurface hover:bg-surface-hover border border-border text-xs font-semibold text-foreground transition-all active:scale-[0.98] cursor-pointer whitespace-nowrap"
+            >
+              {resolvedMode === 'dark' ? (
+                <Sun size={15} strokeWidth={1.75} className="text-warning" />
+              ) : (
+                <Moon size={15} strokeWidth={1.75} className="text-primary" />
+              )}
+              <span className="hidden sm:inline">{resolvedMode === 'dark' ? 'Terang' : 'Gelap'}</span>
+            </button>
             <Link
               to="/panduan"
-              className="md:hidden inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-subsurface border border-border text-xs font-semibold text-primary"
+              className="lg:hidden inline-flex items-center gap-1 min-h-[40px] px-3 py-1.5 rounded-lg bg-subsurface border border-border text-xs font-semibold text-primary whitespace-nowrap"
             >
               <BookOpen size={13} strokeWidth={1.75} />
               <span>Panduan</span>
@@ -219,7 +321,7 @@ const LandingPage = () => {
             {user ? (
               <Link
                 to="/dashboard"
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold btn-tactile-primary transition-all"
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold btn-tactile-primary transition-all whitespace-nowrap"
               >
                 <span>Buka Aplikasi</span>
               </Link>
@@ -227,14 +329,14 @@ const LandingPage = () => {
               <>
                 <Link
                   to="/login"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-xs font-semibold text-foreground transition-all active:scale-[0.98]"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-xs font-semibold text-foreground transition-all active:scale-[0.98] whitespace-nowrap"
                 >
                   <LogIn size={13} strokeWidth={1.75} />
                   <span>Masuk</span>
                 </Link>
                 <Link
                   to="/login?mode=register"
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold btn-tactile-primary transition-all"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-4 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-xs font-semibold btn-tactile-primary transition-all whitespace-nowrap"
                 >
                   <span>Coba Gratis 30 Hari</span>
                 </Link>
@@ -244,11 +346,12 @@ const LandingPage = () => {
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="px-4 sm:px-6 pt-12 pb-10 sm:pt-16 sm:pb-14 border-b border-border bg-canvas">
-        <div className="max-w-7xl mx-auto space-y-10">
-          <div className="max-w-3xl space-y-5">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-primary">
+      {/* Hero Section: Asymmetric Split (Fintech Frame 13) */}
+      <section className="px-4 sm:px-6 pt-10 pb-12 sm:pt-14 sm:pb-16 border-b border-border bg-canvas">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          {/* Left Narrative + CTAs + Tight Spec Figures */}
+          <div className="lg:col-span-6 space-y-5">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-success-bg border border-success/25 text-[11px] font-bold uppercase tracking-wider text-success">
               <span className="inline-flex items-center gap-1" aria-hidden="true">
                 <span className="relay-baton-pill" />
                 <span className="relay-baton-node" />
@@ -256,52 +359,139 @@ const LandingPage = () => {
               <span>Beta Publik Gratis 30 Hari · Tanpa Kartu Kredit</span>
             </div>
 
-            <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-foreground leading-tight">
-              Kasir Estafet &amp; ERP Akuntansi Real-Time untuk Bisnis Cafe, Carwash, dan Hybrid
+            <h1 className="text-3xl sm:text-[42px] font-bold tracking-tight text-foreground leading-[1.12]">
+              Kelola Kasir, Antrean Bay &amp; Pembukuan Multi-Cabang Tanpa Putus Koneksi.
             </h1>
 
-            <p className="text-sm sm:text-base text-muted leading-relaxed max-w-2xl">
-              Satukan transaksi kasir, antrean kendaraan, pemotongan stok resep (BOM), pembagian komisi kru
-              cuci, hingga laporan keuangan standar SAK EMKM dalam satu sistem multi-outlet yang cepat di tablet
-              maupun desktop.
+            <p className="text-sm sm:text-base text-muted leading-relaxed max-w-xl">
+              Satu platform kasir estafet untuk bisnis Cafe, Carwash, dan Hybrid — lengkap dengan pemotongan
+              stok resep BOM, pembagian komisi kru, dan laporan keuangan standar SAK EMKM.
             </p>
 
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link
                 to="/login?mode=register"
-                className="min-h-[44px] px-6 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-semibold inline-flex items-center gap-2 transition-all btn-tactile-primary"
+                className="min-h-[46px] px-6 rounded-lg bg-primary hover:bg-primary-hover text-primary-foreground text-sm font-semibold inline-flex items-center gap-2 transition-all btn-tactile-primary whitespace-nowrap"
               >
                 <span>Mulai Uji Coba Gratis 30 Hari</span>
                 <ArrowRight size={16} strokeWidth={2} />
               </Link>
               <Link
                 to="/panduan"
-                className="min-h-[44px] px-5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+                className="min-h-[46px] px-5 rounded-lg bg-surface hover:bg-surface-hover border border-border text-foreground text-sm font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98] whitespace-nowrap"
               >
                 <BookOpen size={16} strokeWidth={1.75} className="text-primary" />
-                <span>Baca User Manual &amp; SOP</span>
+                <span>Pelajari Panduan SOP</span>
               </Link>
               <Link
                 to="/login"
-                className="min-h-[44px] px-3 rounded-lg text-muted hover:text-foreground text-sm font-semibold inline-flex items-center gap-1.5"
+                className="min-h-[44px] px-2 text-muted hover:text-foreground text-xs font-semibold inline-flex items-center whitespace-nowrap"
               >
                 <span>Sudah punya akun? Masuk</span>
               </Link>
             </div>
+
+            <div className="pt-4 border-t border-border grid grid-cols-3 gap-4 max-w-md">
+              {HERO_SPECS.map((spec) => (
+                <div key={spec.label} className="space-y-0.5">
+                  <span className={`block text-lg sm:text-xl font-bold font-mono tabular-nums ${spec.tone}`}>
+                    {spec.value}
+                  </span>
+                  <span className="block text-[11px] font-medium text-muted">
+                    {spec.label}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
 
-          {/* Architectural Spec Strip */}
-          <div className="bg-surface border border-border rounded-xl grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-border">
-            {METRICS_STRIP.map((m) => (
-              <div key={m.label} className="px-4 py-3.5 space-y-1">
-                <span className="block text-[11px] font-medium text-muted">
-                  {m.label}
-                </span>
-                <span className="block text-sm sm:text-base font-bold font-mono tabular-nums text-foreground">
-                  {m.value}
+          {/* Right Interactive Operational Workbench Preview */}
+          <div className="lg:col-span-6">
+            <div className="rounded-2xl bg-[#131519] text-[#FAFAFA] border border-[#282C35] p-4 sm:p-5 shadow-lg space-y-4">
+              {/* Module Switcher Tabs */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="tablist" aria-label="Pratinjau modul RelayPOS">
+                {HERO_PREVIEW_TABS.map((tab) => {
+                  const isActive = tab.id === activeHeroTab.id
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => setHeroTabId(tab.id)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+                        isActive
+                          ? 'bg-[#2563EB] text-white font-bold shadow-xs'
+                          : 'bg-[#0B0C0E] text-[#A1A1AA] border border-[#282C35] hover:text-white'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* Live Shift Telemetry Header */}
+              <div className="rounded-xl bg-[#0B0C0E] border border-[#282C35] p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <span className="block text-[10px] font-mono font-semibold uppercase tracking-wider text-[#A1A1AA]">
+                    {activeHeroTab.kpiTitle}
+                  </span>
+                  <span className="block text-xl sm:text-2xl font-bold font-mono tabular-nums text-white">
+                    {activeHeroTab.kpiValue}
+                  </span>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-[#052E16] border border-[#166534] text-[#4ADE80] text-[11px] font-mono font-bold">
+                  {activeHeroTab.kpiBadge}
                 </span>
               </div>
-            ))}
+
+              {/* Dual-Station Preview Inside Card */}
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                <div className="sm:col-span-7 rounded-xl bg-[#0B0C0E] border border-[#282C35] p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono font-bold uppercase tracking-wider">
+                    <span className="text-[#A1A1AA]">{activeHeroTab.leftTitle}</span>
+                    <span className="text-[#60A5FA]">{activeHeroTab.leftCount}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {activeHeroTab.rows.map((row) => (
+                      <div
+                        key={row.name}
+                        className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#1C2027] border border-[#282C35] text-xs"
+                      >
+                        <span className="text-[#FAFAFA] font-medium truncate">{row.name}</span>
+                        <span className="font-mono tabular-nums font-bold text-[#FAFAFA] shrink-0">
+                          {row.amount}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="sm:col-span-5 rounded-xl bg-[#0B0C0E] border border-[#282C35] p-3.5 flex flex-col justify-between gap-3">
+                  <div className="space-y-2.5">
+                    <span className="block text-[10px] font-mono font-bold uppercase tracking-wider text-[#A1A1AA]">
+                      {activeHeroTab.rightTitle}
+                    </span>
+                    <div className="px-2.5 py-1.5 rounded-md bg-[#1C2027] border border-[#3B4250] text-[11px] font-mono font-bold text-[#93C5FD]">
+                      {activeHeroTab.plate}
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-dashed border-[#282C35]">
+                      <span className="text-[11px] text-[#A1A1AA]">{activeHeroTab.totalLabel}</span>
+                      <span className="text-sm font-bold font-mono tabular-nums text-white">
+                        {activeHeroTab.totalValue}
+                      </span>
+                    </div>
+                  </div>
+                  <Link
+                    to="/login?mode=register"
+                    className="w-full min-h-[38px] px-3 rounded-lg bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-xs font-bold inline-flex items-center justify-center transition-colors"
+                  >
+                    {activeHeroTab.cta}
+                  </Link>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -519,6 +709,13 @@ const LandingPage = () => {
               )
             })}
           </div>
+        </div>
+      </section>
+
+      {/* Pricing Section (Skema B2) */}
+      <section id="harga" className="px-4 sm:px-6 py-14 border-b border-border bg-canvas">
+        <div className="max-w-7xl mx-auto">
+          <PricingSection variant="landing" isAuthenticated={Boolean(user)} />
         </div>
       </section>
 

@@ -52,26 +52,18 @@ describe('Base Helpers', () => {
       vi.useRealTimers()
     })
 
-    it('should map Shift 2 for specific cashier Syafa regardless of time', () => {
-      vi.setSystemTime(new Date('2026-08-06T09:00:00')) // Jam 9 pagi
-      expect(getShiftForCashier('Syafa')).toBe('Shift 2')
-      expect(getShiftForCashier('syafa')).toBe('Shift 2')
-    })
-
-    it('should map Shift 1 for specific cashiers Alexa and Vira regardless of time', () => {
-      vi.setSystemTime(new Date('2026-08-06T18:00:00')) // Jam 6 sore
-      expect(getShiftForCashier('Alexa')).toBe('Shift 1')
-      expect(getShiftForCashier('Vira')).toBe('Shift 1')
-    })
-
-    it('should map shift based on time for default/other cashiers', () => {
-      // Pagi: jam 10.00 -> Shift 1
+    it('should map shift based on time of day for all cashiers', () => {
+      // Pagi: jam 09.00 & 10.00 -> Shift 1
+      vi.setSystemTime(new Date('2026-08-06T09:00:00'))
+      expect(getShiftForCashier('Syafa')).toBe('Shift 1')
       vi.setSystemTime(new Date('2026-08-06T10:00:00'))
       expect(getShiftForCashier('Budi')).toBe('Shift 1')
 
-      // Sore: jam 15.00 -> Shift 2
+      // Sore: jam 15.00 & 18.00 -> Shift 2
       vi.setSystemTime(new Date('2026-08-06T15:00:00'))
       expect(getShiftForCashier('Budi')).toBe('Shift 2')
+      vi.setSystemTime(new Date('2026-08-06T18:00:00'))
+      expect(getShiftForCashier('Alexa')).toBe('Shift 2')
     })
 
     it('should default to Shift 1 if cashier name is empty', () => {

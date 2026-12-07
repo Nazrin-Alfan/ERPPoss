@@ -178,3 +178,16 @@ export const calculateCarwashPriceAndCommission = ({
     gaji_pencuci: totalGaji
   }
 }
+
+/** Resolve total carwash crew wage across live (gaji_pencuci/gaji_anggota) and legacy schemas. */
+export const resolveCarwashWage = (cw = {}) => {
+  if (!cw || typeof cw !== 'object') return 0
+  const direct = parseFloat(cw.gaji_pencuci || 0)
+  if (direct > 0) return direct
+  const perCrew = parseFloat(cw.gaji_anggota || 0)
+  if (perCrew > 0) {
+    const hasTwo = Boolean(cw.anggota_2 && String(cw.anggota_2).trim())
+    return perCrew * (hasTwo ? 2 : 1)
+  }
+  return parseFloat(cw.komisi_1 || 0) + parseFloat(cw.komisi_2 || 0)
+}

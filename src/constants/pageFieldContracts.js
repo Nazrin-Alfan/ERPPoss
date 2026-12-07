@@ -156,7 +156,7 @@ export const PAGE_FIELD_CONTRACTS = [
     name: 'Executive Cockpit Dashboard',
     route: '/dashboard',
     file: 'src/pages/Dashboard.jsx',
-    companionFiles: ['src/hooks/domain/useExecutiveDashboard.js'],
+    companionFiles: [],
     figcraftFrame: '03',
     requiredTabs: ['ALL', 'CAFE', 'CARWASH'],
     requiredRenderedComponents: [
@@ -195,7 +195,7 @@ export const PAGE_FIELD_CONTRACTS = [
     name: 'Hybrid POS Workstation (Cafe + Carwash + Merchandise)',
     route: '/pos',
     file: 'src/pages/pos/HybridPOSPage.jsx',
-    companionFiles: ['src/pages/CafePOS.jsx', 'src/pages/pos/POSDispatcher.jsx', 'src/hooks/domain/usePosWorkspace.js'],
+    companionFiles: ['src/pages/CafePOS.jsx', 'src/pages/pos/POSDispatcher.jsx'],
     figcraftFrame: '04A, 04B',
     requiredTabs: ['cafe', 'carwash', 'merchandise', 'pending', 'history', 'inventory', 'expense', 'exchange'],
     requiredRenderedComponents: [
@@ -328,7 +328,7 @@ export const PAGE_FIELD_CONTRACTS = [
     name: 'Finance, Ledger & Bank Mandiri Mutation Inbox',
     route: '/finance',
     file: 'src/pages/Finance.jsx',
-    companionFiles: ['src/hooks/domain/useFinanceLedger.js'],
+    companionFiles: [],
     figcraftFrame: '06',
     requiredTabs: ['cashflow', 'carwash', 'cafe', 'expenses', 'bank_inbox'],
     requiredRenderedComponents: ['OwnerWithdrawalModal', 'BankMutationInboxTab'],
@@ -373,7 +373,7 @@ export const PAGE_FIELD_CONTRACTS = [
     name: 'Gudang Multi-Unit, Restock, Opname & HPP',
     route: '/gudang',
     file: 'src/pages/Gudang.jsx',
-    companionFiles: ['src/hooks/domain/useWarehouseInventory.js'],
+    companionFiles: [],
     figcraftFrame: '07',
     requiredTabs: ['CAFE', 'CARWASH', 'MERCHANDISE'],
     requiredRenderedComponents: ['InventoryTable'],
@@ -422,7 +422,7 @@ export const PAGE_FIELD_CONTRACTS = [
     name: 'Karyawan, Komisi Payroll & Co-Owner Invite',
     route: '/karyawan',
     file: 'src/pages/Karyawan.jsx',
-    companionFiles: ['src/hooks/domain/useStaffDirectory.js'],
+    companionFiles: [],
     figcraftFrame: '09',
     requiredTabs: ['wages', 'crew', 'office', 'staff'],
     requiredRenderedComponents: ['CoOwnerInviteCard', 'InteractiveCalendar'],
@@ -575,7 +575,6 @@ export const PAGE_FIELD_CONTRACTS = [
       'handleSaveDiscount',
       'handleDeleteDiscount',
       'handleCalibrateBalances',
-      'handleActivateLicenseKey',
       'handleExecuteManualEod'
     ],
     dbColumns: {
@@ -628,22 +627,6 @@ export const PAGE_FIELD_CONTRACTS = [
     dbColumns: {
       tenants: ['nama', 'slug', 'business_type', 'plan', 'status'],
       beta_feedback: ['tenant_id', 'user_id', 'category', 'rating', 'message', 'page_path', 'status']
-    }
-  },
-  {
-    id: 'super-admin',
-    name: 'SuperAdmin Tenant & License Provisioning',
-    route: '/super-admin',
-    file: 'src/pages/SuperAdmin.jsx',
-    companionFiles: [],
-    figcraftFrame: '15',
-    requiredTabs: [],
-    requiredRenderedComponents: [],
-    requiredSections: ['showAddModal', 'showKeyModal'],
-    requiredFields: ['storeName', 'ownerName', 'ownerEmail', 'telepon', 'alamat', 'tier', 'durationMonths'],
-    requiredHandlers: ['handleCreateTenant', 'handleGenerateAndApplyKey', 'handleExecuteDelete', 'handleExecutePurge'],
-    dbColumns: {
-      license_keys: ['key_code', 'tier', 'duration_days', 'max_branches', 'max_users', 'is_used', 'is_revoked']
     }
   },
   {
@@ -721,11 +704,8 @@ export const SUBCOMPONENT_FIELD_CONTRACTS = [
     requiredTabs: [],
     requiredRenderedComponents: [],
     requiredSections: ['licenseData', 'currentPlan'],
-    requiredFields: ['inputKey'],
-    requiredHandlers: ['handleKeySubmit', 'handleCopyBank'],
-    dbColumns: {
-      license_keys: ['key_code', 'tier', 'duration_days', 'is_used']
-    }
+    requiredFields: [],
+    requiredHandlers: ['handleSelectMidtransPlan', 'handleCheckPaymentOrder']
   },
   {
     id: 'sub-admin-menu-hpp',
@@ -815,10 +795,10 @@ export const SUBCOMPONENT_FIELD_CONTRACTS = [
     name: 'ActivateLicenseModal',
     file: 'src/components/auth/ActivateLicenseModal.jsx',
     requiredTabs: [],
-    requiredRenderedComponents: [],
+    requiredRenderedComponents: ['CompactLicenseCheckout'],
     requiredSections: ['isOpen'],
-    requiredFields: ['serialKey'],
-    requiredHandlers: ['handleActivate', 'onClose']
+    requiredFields: [],
+    requiredHandlers: ['onClose']
   },
   {
     id: 'sub-auth-change-password',
@@ -837,10 +817,10 @@ export const SUBCOMPONENT_FIELD_CONTRACTS = [
     name: 'LicenseExpiredLockout',
     file: 'src/components/auth/LicenseExpiredLockout.jsx',
     requiredTabs: [],
-    requiredRenderedComponents: [],
+    requiredRenderedComponents: ['CompactLicenseCheckout'],
     requiredSections: ['isOwner'],
-    requiredFields: ['serialKey'],
-    requiredHandlers: ['handleActivate']
+    requiredFields: [],
+    requiredHandlers: ['logout']
   },
   {
     id: 'sub-auth-onboarding-wizard',

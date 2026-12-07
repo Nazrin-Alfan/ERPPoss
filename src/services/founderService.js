@@ -6,13 +6,13 @@
 
 import { generateSerialLicenseKey } from '../utils/superAdminHelpers'
 
-// Nilai standar estimasi MRR per plan
+// Nilai standar estimasi MRR per plan (Skema B2)
 const PLAN_PRICING = {
-  ENTERPRISE: 499000,
-  PRO_ANNUAL: 349000,
-  PRO: 349000,
-  BASIC: 199000,
-  STARTER: 149000,
+  ENTERPRISE: 399000,
+  PRO_ANNUAL: 149000,
+  PRO: 199000,
+  BASIC: 79000,
+  STARTER: 79000,
   TRIAL: 0
 }
 

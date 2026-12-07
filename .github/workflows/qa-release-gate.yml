@@ -1,5 +1,8 @@
 name: QA Release Gate & Multi-Stage Verification
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [main, chore/uiux-rebrand-plan]
@@ -31,6 +34,17 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Security Audit (High & Critical Dependencies)
+        run: npm audit --audit-level=high
+
+      - name: Setup Deno for Edge Functions Typecheck
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Typecheck Supabase Edge Functions (Deno)
+        run: deno check supabase/functions/midtrans-license-checkout/index.ts supabase/functions/midtrans-license-webhook/index.ts supabase/functions/tenant-api/index.ts supabase/functions/bank-email-sync/index.ts
 
       - name: Verify Zero Undeclared Identifiers across All ERP Pages (AST Audit)
         run: node scripts/verifyNoUndeclaredVars.js
@@ -68,10 +82,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Run Phase 1.5 AST Contracts, SSR Smoke & DB Schema Parity Gate
-        run: npm run test:contracts
-
-      - name: Run Full Vitest Unit & Integration Suite
+      - name: Run Full Vitest Unit, Contract & Integration Suite
         run: npx vitest run
 
   # ===========================================================================
@@ -121,3 +132,9 @@ jobs:
           USE_DIST_PREVIEW: "true"
           VITE_BACKEND_PROVIDER: local
         run: node scripts/qa_tahap4_a11y_perf_and_rbac_e2e.mjs
+
+      - name: Run Responsive Viewport E2E Suite (Mobile & Tablet)
+        env:
+          USE_DIST_PREVIEW: "true"
+          VITE_BACKEND_PROVIDER: local
+        run: node scripts/qa_responsive_viewport_e2e.mjs

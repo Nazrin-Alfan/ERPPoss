@@ -5,10 +5,11 @@ import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 import { execSync } from 'child_process'
+import { createMidtransDevPlugin, loadLocalMidtransConfig } from './scripts/midtransDevProxy.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   // 1. Muat env standar Vite (.env, .env.local, .env.[mode])
   const env = loadEnv(mode, process.cwd(), '')
 
@@ -42,6 +43,8 @@ export default defineConfig(({ mode }) => {
   const supabaseAnonKey = env.VITE_SUPABASE_ANON_KEY || fallbackEnv.VITE_SUPABASE_ANON_KEY || ''
   const backendProvider = env.VITE_BACKEND_PROVIDER || fallbackEnv.VITE_BACKEND_PROVIDER || 'local'
   const enableFounderConsole = env.VITE_ENABLE_FOUNDER_CONSOLE || 'false'
+  const midtransDevConfig = command === 'serve' ? loadLocalMidtransConfig(__dirname, env) : { configured: false }
+  const midtransDevProxyEnabled = command === 'serve' && midtransDevConfig.configured ? 'true' : 'false'
 
   // Metadata build dinamis dari git commit & timestamp ISO
   let gitCommit = 'dev'
@@ -54,11 +57,10 @@ export default defineConfig(({ mode }) => {
 
   return {
     server: {
-      host: '0.0.0.0',
+      host: env.VITE_DEV_HOST || '127.0.0.1',
       port: 5173,
-      cors: true,
     },
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), createMidtransDevPlugin(__dirname, env)],
     build: {
       chunkSizeWarningLimit: 1500,
     },
@@ -67,6 +69,7 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_SUPABASE_URL': JSON.stringify(supabaseUrl),
       'import.meta.env.VITE_SUPABASE_ANON_KEY': JSON.stringify(supabaseAnonKey),
       'import.meta.env.VITE_ENABLE_FOUNDER_CONSOLE': JSON.stringify(enableFounderConsole),
+      'import.meta.env.VITE_MIDTRANS_DEV_PROXY': JSON.stringify(midtransDevProxyEnabled),
       'import.meta.env.VITE_BUILD_COMMIT': JSON.stringify(gitCommit),
       'import.meta.env.VITE_BUILD_TIME': JSON.stringify(buildTime),
     },

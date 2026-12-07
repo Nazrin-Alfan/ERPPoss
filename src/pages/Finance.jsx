@@ -15,6 +15,7 @@ import { useAuth } from '../context/AuthContext'
 import { getTenantFeatures } from '../utils/businessCapabilities'
 import { ROLES, hasPermission, isOwnerOrSuperAdmin } from '../constants/roles'
 import { EXPENSE_CATEGORIES } from '../constants/transactionConstants'
+import { MAX_ANALYTICS_PAGES, formatLocalIsoDate } from '../utils/tenantQueryHelpers'
 import { 
   DollarSign, 
   ArrowUpRight, 
@@ -45,6 +46,9 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
+  Layers,
+  List,
   Receipt,
   RotateCcw,
   Mail
@@ -61,6 +65,7 @@ import {
   downloadCSV,
   isPindahSaldo,
   isNonOperatingCashflow,
+  groupDailyPosCashflows,
   normalizeCategory,
   normalizeJenis,
   getLockedCategoriesForJenis,
@@ -126,9 +131,14 @@ const Finance = () => {
   const [filterCarwashStatus, setFilterCarwashStatus] = useState('all')
   const [filterCafeCategory, setFilterCafeCategory] = useState('all')
 
-  // Pagination State
+  // Pagination & View Mode State
   const [pageSize, setPageSize] = useState(25) // 25, 50, 100, 0 (all)
   const [currentPage, setCurrentPage] = useState(1)
+  const [posViewMode, setPosViewMode] = useState('grouped') // 'grouped' | 'detail'
+  const [expandedPosGroups, setExpandedPosGroups] = useState({})
+  const togglePosGroup = (groupKey) => {
+    setExpandedPosGroups(prev => ({ ...prev, [groupKey]: !prev[groupKey] }))
+  }
 
   // Master Data Lists from Database
   const [cashflowList, setCashflowList] = useState([])
@@ -379,7 +389,7 @@ const Finance = () => {
       { kategori: 'Servis Hidrolik & Kompresor', jenis: 'Pengeluaran Carwash', group: 'Carwash' },
       { kategori: 'Perlengkapan Cuci Mobil', jenis: 'Pengeluaran Carwash', group: 'Carwash' },
 
-      { kategori: 'Sewa Tempat Usaha (Bang Awal)', jenis: 'Pengeluaran Bersama', group: 'Operasional & Bersama' },
+      { kategori: 'Sewa Tempat Usaha', jenis: 'Pengeluaran Bersama', group: 'Operasional & Bersama' },
       { kategori: 'Listrik, Air & Utilitas', jenis: 'Pengeluaran Bersama', group: 'Operasional & Bersama' },
       { kategori: 'Biaya Admin Bank / QRIS', jenis: 'Pengeluaran Bersama', group: 'Operasional & Bersama' },
       { kategori: 'Operasional Umum', jenis: 'Pengeluaran Bersama', group: 'Operasional & Bersama' },
@@ -704,16 +714,53 @@ const Finance = () => {
   }, [])
 
   // Fetch All Finance Data from Supabase
-  const fetchFinanceData = async () => {
+  const fetchFinanceData = async (isCancelled = () => false) => {
     setLoading(true)
     setError('')
     try {
       const targetTenantId = activeTenant?.id || profile?.tenant_id
 
+      // Compute date bounds for server-side pushdown
+      let pushStart = null
+      let pushEnd = null
+      if (filterPeriodMode === 'month' && selectedMonth) {
+        const [yStr, mStr] = selectedMonth.split('-')
+        const y = Number(yStr)
+        const m = Number(mStr)
+        if (y && m) {
+          pushStart = `${selectedMonth}-01`
+          pushEnd = formatLocalIsoDate(new Date(y, m, 0))
+        }
+      } else if (filterPeriodMode === 'custom') {
+        pushStart = customStartDate || null
+        pushEnd = customEndDate || null
+      } else if (filterPeriodMode === 'quick' && quickPreset !== 'all') {
+        const now = new Date()
+        const todayStr = formatLocalIsoDate(now)
+        if (quickPreset === 'today') {
+          pushStart = todayStr
+          pushEnd = todayStr
+        } else if (quickPreset === 'yesterday') {
+          const yest = new Date(now)
+          yest.setDate(yest.getDate() - 1)
+          pushStart = formatLocalIsoDate(yest)
+          pushEnd = pushStart
+        } else if (quickPreset === '7days') {
+          const d7 = new Date(now)
+          d7.setDate(d7.getDate() - 7)
+          pushStart = formatLocalIsoDate(d7)
+          pushEnd = todayStr
+        } else if (quickPreset === 'this_month') {
+          pushStart = `${todayStr.substring(0, 7)}-01`
+          pushEnd = todayStr
+        }
+      }
+
       // 1. Fetch Summary View
       let sumQuery = supabase.from('finance_summary').select('*')
       if (targetTenantId) sumQuery = sumQuery.eq('tenant_id', targetTenantId)
       const { data: sumData } = await sumQuery.maybeSingle()
+      if (isCancelled()) return
       if (sumData) {
         setSummary({
           totalIncome: parseFloat(sumData.total_pemasukan || sumData.total_income) || 0,
@@ -722,15 +769,20 @@ const Finance = () => {
         })
       }
 
-      // Helper to fetch all rows beyond 1000 rows
+      // Helper to fetch paginated rows bounded by active date filter & MAX_ANALYTICS_PAGES
       const fetchAllData = async (table, select = '*', orderCol = null) => {
         let allData = []
         let from = 0
         const step = 1000
-        while (true) {
+        let page = 0
+        while (page < MAX_ANALYTICS_PAGES) {
           let query = supabase.from(table).select(select)
           if (targetTenantId) {
             query = query.eq('tenant_id', targetTenantId)
+          }
+          if (orderCol === 'tanggal') {
+            if (pushStart && typeof query.gte === 'function') query = query.gte('tanggal', pushStart)
+            if (pushEnd && typeof query.lte === 'function') query = query.lte('tanggal', pushEnd)
           }
           if (orderCol) {
             query = query.order(orderCol, { ascending: false })
@@ -744,6 +796,7 @@ const Finance = () => {
           allData = allData.concat(data)
           if (data.length < step) break
           from += step
+          page += 1
         }
         return allData
       }
@@ -811,6 +864,8 @@ const Finance = () => {
         fetchBankDraftCount()
       ])
 
+      if (isCancelled()) return
+
       setPendingBankDraftsCount(bankPendingCount || 0)
 
       const mcData = resMc?.data
@@ -863,16 +918,21 @@ const Finance = () => {
 
     } catch (err) {
       console.error('Error fetching finance data:', err)
-      setError('Gagal memuat data keuangan: ' + (err.message || 'Error jaringan'))
+      if (!isCancelled()) setError('Gagal memuat data keuangan: ' + (err.message || 'Error jaringan'))
     } finally {
-      setLoading(false)
-      setRefreshing(false)
+      if (!isCancelled()) {
+        setLoading(false)
+        setRefreshing(false)
+      }
     }
   }
 
   useEffect(() => {
-    fetchFinanceData()
-  }, [activeTenant?.id, profile?.tenant_id])
+    if (filterPeriodMode === 'custom' && (!customStartDate || !customEndDate)) return undefined
+    let cancelled = false
+    fetchFinanceData(() => cancelled)
+    return () => { cancelled = true }
+  }, [activeTenant?.id, profile?.tenant_id, filterPeriodMode, selectedMonth, quickPreset, customStartDate, customEndDate])
 
   // Universal Date Filter Matcher
   const isDateInRange = (itemDateStr) => {
@@ -1305,13 +1365,20 @@ const Finance = () => {
   // ==========================================
   // PAGINATION CONTROLLER
   // ==========================================
+  const displayedCashflowRows = useMemo(() => {
+    if (posViewMode === 'grouped') {
+      return groupDailyPosCashflows(filteredCashflow)
+    }
+    return filteredCashflow
+  }, [filteredCashflow, posViewMode])
+
   const currentActiveList = useMemo(() => {
-    if (activeTab === 'cashflow') return filteredCashflow
+    if (activeTab === 'cashflow') return displayedCashflowRows
     if (activeTab === 'carwash') return filteredCarwash
     if (activeTab === 'cafe') return filteredCafe
     if (activeTab === 'expenses') return filteredExpenses
     return []
-  }, [activeTab, filteredCashflow, filteredCarwash, filteredCafe, filteredExpenses])
+  }, [activeTab, displayedCashflowRows, filteredCarwash, filteredCafe, filteredExpenses])
 
   const totalPages = useMemo(() => {
     if (pageSize === 0) return 1
@@ -1345,7 +1412,8 @@ const Finance = () => {
     filterCafeCategory,
     sortKey,
     sortOrder,
-    pageSize
+    pageSize,
+    posViewMode
   ])
 
   // ==========================================
@@ -1433,6 +1501,7 @@ const Finance = () => {
 
     setSubmitting(true)
     try {
+      const targetTenantId = activeTenant?.id || profile?.tenant_id
       const newCfId = generateUUID()
       const todayDate = new Date().toLocaleDateString('en-CA')
       const timestamp = new Date().toISOString()
@@ -1447,27 +1516,29 @@ const Finance = () => {
         isRestockDetail
       })
 
-      const matchedExpPocket = dynamicPosAccounts.find(a => a.pos === expenseForm.pos)
-      if (matchedExpPocket?.id) {
-        payload.cashflow.pocket_id = matchedExpPocket.id
-      }
-      const { error: cfErr } = await supabase.from('cashflow').insert(payload.cashflow)
-      if (cfErr) throw cfErr
-
-      if (payload.details && payload.details.length > 0) {
-        const { error: bmErr } = await supabase.from('barang_masuk').insert(payload.details)
-        if (bmErr) {
-          // Compensating rollback to prevent orphaned cashflow without stock restock
-          await supabase.from('cashflow').delete().eq('id_cashflow', newCfId)
-          throw bmErr
-        }
-      }
+      const { error: rpcErr } = await supabase.rpc('fn_record_manual_cashflow', {
+        p_tenant_id: targetTenantId,
+        p_branch_id: profile?.branch_id || null,
+        p_payload: {
+          mode: 'EXPENSE',
+          id_cashflow: payload.cashflow.id_cashflow,
+          tanggal: payload.cashflow.tanggal,
+          jenis: payload.cashflow.jenis,
+          kategori: payload.cashflow.kategori,
+          keterangan_transaksi: payload.cashflow.keterangan_transaksi,
+          nominal: payload.cashflow.pengeluaran,
+          pos: payload.cashflow.pos,
+          karyawan_id: payload.cashflow.karyawan_id || null
+        },
+        p_items: payload.details || []
+      })
+      if (rpcErr) throw rpcErr
 
       // Save custom options if applicable
       saveCustomOption('jenis', expenseForm.jenis)
       saveCustomOption('kategori', expenseForm.kategori)
 
-      setSuccess('Pengeluaran berhasil dicatat langsung ke Cashflow!')
+      setSuccess('Pengeluaran berhasil dicatat ke Cashflow & Buku Besar!')
       setExpenseForm({
         tanggal: new Date().toLocaleDateString('en-CA'),
         jenis: 'Pengeluaran Bersama',
@@ -1504,6 +1575,7 @@ const Finance = () => {
 
     setSubmitting(true)
     try {
+      const targetTenantId = activeTenant?.id || profile?.tenant_id
       const newCfId = generateUUID()
       const todayDate = new Date().toLocaleDateString('en-CA')
       const timestamp = new Date().toISOString()
@@ -1515,18 +1587,28 @@ const Finance = () => {
         timestamp
       })
 
-      const matchedIncPocket = dynamicPosAccounts.find(a => a.pos === incomeForm.pos)
-      if (matchedIncPocket?.id) {
-        payload.pocket_id = matchedIncPocket.id
-      }
-      const { error: cfErr } = await supabase.from('cashflow').insert(payload)
-      if (cfErr) throw cfErr
+      const { error: rpcErr } = await supabase.rpc('fn_record_manual_cashflow', {
+        p_tenant_id: targetTenantId,
+        p_branch_id: profile?.branch_id || null,
+        p_payload: {
+          mode: 'INCOME',
+          id_cashflow: payload.id_cashflow,
+          tanggal: payload.tanggal,
+          jenis: payload.jenis,
+          kategori: payload.kategori,
+          keterangan_transaksi: payload.keterangan_transaksi,
+          nominal: payload.pemasukan,
+          pos: payload.pos
+        },
+        p_items: []
+      })
+      if (rpcErr) throw rpcErr
 
       // Save custom options if applicable
       saveCustomOption('income_jenis', incomeForm.jenis)
       saveCustomOption('income_kategori', incomeForm.kategori)
 
-      setSuccess('Pemasukan manual berhasil dicatat!')
+      setSuccess('Pemasukan manual berhasil dicatat ke Cashflow & Buku Besar!')
       setIncomeForm({
         tanggal: new Date().toLocaleDateString('en-CA'),
         nominal: '',
@@ -1564,43 +1646,23 @@ const Finance = () => {
 
     setSubmitting(true)
     try {
-      const timestamp = new Date().toISOString()
+      const targetTenantId = activeTenant?.id || profile?.tenant_id
       const ket = transferForm.keterangan?.trim() || `Pindah Saldo dari ${transferForm.pos_asal} ke ${transferForm.pos_tujuan}`
 
-      const asalPocket = dynamicPosAccounts.find(a => a.pos === transferForm.pos_asal)
-      const tujuanPocket = dynamicPosAccounts.find(a => a.pos === transferForm.pos_tujuan)
-
-      const insertions = [
-        // 1. Pengeluaran dari Pos Asal
-        {
-          id_cashflow: generateUUID(),
+      const { error: rpcErr } = await supabase.rpc('fn_record_manual_cashflow', {
+        p_tenant_id: targetTenantId,
+        p_branch_id: profile?.branch_id || null,
+        p_payload: {
+          mode: 'TRANSFER',
           tanggal: transferForm.tanggal || new Date().toLocaleDateString('en-CA'),
-          jenis: 'Pindah',
-          kategori: 'Pindah',
-          pos: transferForm.pos_asal,
-          ...(asalPocket?.id ? { pocket_id: asalPocket.id } : {}),
-          pemasukan: 0,
-          pengeluaran: nom,
-          keterangan_transaksi: ket,
-          created_at: timestamp
+          pos_asal: transferForm.pos_asal,
+          pos_tujuan: transferForm.pos_tujuan,
+          nominal: nom,
+          keterangan_transaksi: ket
         },
-        // 2. Pemasukan ke Pos Tujuan
-        {
-          id_cashflow: generateUUID(),
-          tanggal: transferForm.tanggal || new Date().toLocaleDateString('en-CA'),
-          jenis: 'Pindah',
-          kategori: 'Pindah',
-          pos: transferForm.pos_tujuan,
-          ...(tujuanPocket?.id ? { pocket_id: tujuanPocket.id } : {}),
-          pemasukan: nom,
-          pengeluaran: 0,
-          keterangan_transaksi: ket,
-          created_at: timestamp
-        }
-      ]
-
-      const { error: insErr } = await supabase.from('cashflow').insert(insertions)
-      if (insErr) throw insErr
+        p_items: []
+      })
+      if (rpcErr) throw rpcErr
 
       setSuccess(`Berhasil memindahkan saldo sebesar ${formatRupiah(nom)} dari ${transferForm.pos_asal} ke ${transferForm.pos_tujuan}!`)
       setShowTransferModal(false)
@@ -1703,9 +1765,11 @@ const Finance = () => {
         })
         if (!validation.isValid) throw new Error(validation.error)
 
-        let upd = supabase
-          .from('cashflow')
-          .update({
+        const { error: rpcErr } = await supabase.rpc('fn_mutate_manual_cashflow', {
+          p_action: 'UPDATE',
+          p_tenant_id: targetTenantId,
+          p_cashflow_id: editForm.id,
+          p_payload: {
             tanggal: editForm.tanggal,
             keterangan_transaksi: editForm.keterangan,
             jenis: editForm.jenis,
@@ -1713,11 +1777,9 @@ const Finance = () => {
             pos: editForm.pos,
             pemasukan: parseFloat(editForm.pemasukan) || 0,
             pengeluaran: parseFloat(editForm.pengeluaran) || 0
-          })
-          .eq(isUuid(editForm.id) ? 'id' : 'id_cashflow', editForm.id)
-        if (targetTenantId && typeof upd.eq === 'function') upd = upd.eq('tenant_id', targetTenantId)
-        const { error: updErr } = await upd
-        if (updErr) throw updErr
+          }
+        })
+        if (rpcErr) throw rpcErr
       } else if (editForm.table === 'carwash') {
         let upd = supabase
           .from('carwash')
@@ -1800,19 +1862,13 @@ const Finance = () => {
       const targetTenantId = activeTenant?.id || profile?.tenant_id
       if (type === 'cashflow') {
         const cfKey = item.id || item.id_cashflow
-        let delQ = supabase
-          .from('cashflow')
-          .delete()
-          .eq(isUuid(item.id) ? 'id' : 'id_cashflow', cfKey)
-        if (targetTenantId && typeof delQ.eq === 'function') delQ = delQ.eq('tenant_id', targetTenantId)
-        const { error: delErr } = await delQ
-        if (delErr) throw delErr
-        if (item.id_cashflow) {
-          let bmDelQ = supabase.from('barang_masuk').delete().eq('id_cashflow', item.id_cashflow)
-          if (targetTenantId && typeof bmDelQ.eq === 'function') bmDelQ = bmDelQ.eq('tenant_id', targetTenantId)
-          const { error: bmDelErr } = await bmDelQ
-          if (bmDelErr) throw bmDelErr
-        }
+        const { error: rpcErr } = await supabase.rpc('fn_mutate_manual_cashflow', {
+          p_action: 'DELETE',
+          p_tenant_id: targetTenantId,
+          p_cashflow_id: cfKey,
+          p_payload: {}
+        })
+        if (rpcErr) throw rpcErr
       } else if (type === 'carwash') {
         let delQ = supabase.from('carwash').delete().eq('id', item.id)
         if (targetTenantId && typeof delQ.eq === 'function') delQ = delQ.eq('tenant_id', targetTenantId)
@@ -2289,13 +2345,38 @@ const Finance = () => {
                 )}
               </div>
 
-              <button
-                onClick={handleExportCSV}
-                className="flex items-center gap-1.5 px-3 py-1.5 bg-subsurface hover:bg-surface-hover text-foreground rounded-xl text-xs font-bold border border-border transition-colors"
-              >
-                <Download size={14} className="text-primary" />
-                Unduh CSV
-              </button>
+              <div className="flex items-center gap-2 flex-wrap">
+                <div className="inline-flex items-center rounded-xl bg-subsurface border border-border p-0.5" role="group" aria-label="Mode tampilan penjualan POS">
+                  <button
+                    type="button"
+                    onClick={() => setPosViewMode('grouped')}
+                    className={`min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      posViewMode === 'grouped' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    <Layers size={13} />
+                    <span>Ringkas POS</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPosViewMode('detail')}
+                    className={`min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      posViewMode === 'detail' ? 'bg-primary text-primary-foreground shadow-xs' : 'text-muted hover:text-foreground'
+                    }`}
+                  >
+                    <List size={13} />
+                    <span>Detail Semua Struk</span>
+                  </button>
+                </div>
+
+                <button
+                  onClick={handleExportCSV}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-subsurface hover:bg-surface-hover text-foreground rounded-xl text-xs font-bold border border-border transition-colors"
+                >
+                  <Download size={14} className="text-primary" />
+                  Unduh CSV
+                </button>
+              </div>
             </div>
 
             {/* Mobile Card-List (< 768px) */}
@@ -2314,6 +2395,65 @@ const Finance = () => {
                 </div>
               ) : (
                 paginatedList.map(item => {
+                  if (item.isPosSummaryGroup) {
+                    const isExpanded = Boolean(expandedPosGroups[item.groupKey])
+                    return (
+                      <div key={`mob-${item.id_cashflow}`} className="bg-subsurface border border-border rounded-xl p-3.5 space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => togglePosGroup(item.groupKey)}
+                          aria-expanded={isExpanded}
+                          className="w-full text-left flex items-start justify-between gap-2 cursor-pointer"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] font-mono text-muted">{item.tanggal}</span>
+                              <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-primary-soft text-primary-soft-foreground border border-primary/30">
+                                Ringkas POS ({item.txCount} struk)
+                              </span>
+                            </div>
+                            <p className="text-sm font-bold text-foreground leading-snug flex items-center gap-1.5">
+                              {isExpanded ? <ChevronDown size={14} className="text-primary shrink-0" /> : <ChevronRight size={14} className="text-muted shrink-0" />}
+                              <span>Penjualan POS Harian</span>
+                            </p>
+                          </div>
+                          <span className="font-mono tabular-nums font-bold text-sm whitespace-nowrap shrink-0 text-primary">
+                            + {formatRupiah(item.pemasukan)}
+                          </span>
+                        </button>
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-border">
+                          <span className="px-2 py-0.5 rounded font-mono text-[11px] text-muted bg-surface border border-border">
+                            {item.pos}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => togglePosGroup(item.groupKey)}
+                            className="text-xs font-bold text-primary hover:underline cursor-pointer"
+                          >
+                            {isExpanded ? 'Tutup Rincian' : `Lihat ${item.txCount} Struk`}
+                          </button>
+                        </div>
+                        {isExpanded && (
+                          <div className="pt-2 border-t border-border space-y-2">
+                            {item.items.map(sub => (
+                              <div key={`mob-sub-${sub.id_cashflow || sub.id}`} className="bg-surface border border-border rounded-lg p-2.5 flex items-center justify-between gap-2">
+                                <div className="min-w-0">
+                                  <p className="text-xs font-semibold text-foreground truncate">{sub.keterangan_transaksi}</p>
+                                  <span className="text-[11px] font-mono tabular-nums text-primary font-bold">+ {formatRupiah(sub.pemasukan)}</span>
+                                </div>
+                                {canDeleteFinance && (
+                                  <div className="flex items-center gap-1 shrink-0">
+                                    <button type="button" onClick={() => handleOpenEdit(sub, 'cashflow')} className="p-1.5 rounded-lg bg-subsurface border border-border text-muted hover:text-primary cursor-pointer" title="Edit Transaksi"><Edit2 size={14} /></button>
+                                    <button type="button" onClick={() => handleDeleteItem(sub, 'cashflow')} className="p-1.5 rounded-lg bg-subsurface border border-border text-muted hover:text-destructive cursor-pointer" title="Hapus Transaksi"><Trash2 size={14} /></button>
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  }
                   const isPindah = isPindahSaldo(item)
                   const isInc = parseFloat(item.pemasukan || 0) > 0
                   const nominal = isInc ? item.pemasukan : item.pengeluaran
@@ -2448,6 +2588,79 @@ const Finance = () => {
                     </tr>
                   ) : (
                     paginatedList.map(item => {
+                      if (item.isPosSummaryGroup) {
+                        const isExpanded = Boolean(expandedPosGroups[item.groupKey])
+                        return (
+                          <React.Fragment key={item.id_cashflow}>
+                            <tr
+                              onClick={() => togglePosGroup(item.groupKey)}
+                              className="bg-subsurface/60 hover:bg-surface-hover transition-colors cursor-pointer"
+                            >
+                              <td className="p-3 text-muted font-mono">{item.tanggal}</td>
+                              <td className="p-3">
+                                <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-primary-soft text-primary-soft-foreground border border-primary/30">
+                                  Ringkas POS
+                                </span>
+                                <span className="ml-1.5 text-[11px] font-mono text-muted-dark">{item.txCount} struk</span>
+                              </td>
+                              <td className="p-3 font-semibold text-foreground">
+                                <div className="flex items-center gap-1.5">
+                                  {isExpanded ? <ChevronDown size={14} className="text-primary shrink-0" /> : <ChevronRight size={14} className="text-muted shrink-0" />}
+                                  <span>Penjualan POS Harian ({item.txCount} transaksi)</span>
+                                </div>
+                              </td>
+                              <td className="p-3">
+                                <span className="px-2 py-0.5 rounded font-mono text-[11px] text-muted bg-surface border border-border">
+                                  {item.pos}
+                                </span>
+                              </td>
+                              <td className="p-3 text-right font-mono tabular-nums font-bold text-primary">
+                                + {formatRupiah(item.pemasukan)}
+                              </td>
+                              <td className="p-3 text-center">
+                                <button
+                                  type="button"
+                                  onClick={(e) => { e.stopPropagation(); togglePosGroup(item.groupKey) }}
+                                  aria-expanded={isExpanded}
+                                  className="px-2 py-1 rounded-lg text-[11px] font-bold text-primary bg-primary/10 hover:bg-primary/20 transition-colors cursor-pointer"
+                                >
+                                  {isExpanded ? 'Tutup' : 'Rincian'}
+                                </button>
+                              </td>
+                            </tr>
+                            {isExpanded && item.items.map(sub => (
+                              <tr key={`${item.groupKey}-${sub.id_cashflow || sub.id}`} className="bg-surface hover:bg-surface-hover/60 transition-colors">
+                                <td className="p-2.5 pl-6 text-muted-dark font-mono text-[11px]">└ {sub.tanggal}</td>
+                                <td className="p-2.5">
+                                  <span className="px-2 py-0.5 rounded text-[11px] font-bold uppercase bg-primary/10 text-primary">
+                                    {sub.jenis || 'Pemasukan'}
+                                  </span>
+                                  {sub.kategori && <span className="ml-1 text-[11px] text-muted-dark">({sub.kategori})</span>}
+                                </td>
+                                <td className="p-2.5 text-xs text-foreground max-w-xs truncate">{sub.keterangan_transaksi}</td>
+                                <td className="p-2.5">
+                                  <span className="px-2 py-0.5 rounded font-mono text-[11px] text-muted bg-subsurface border border-border">
+                                    {sub.pos}
+                                  </span>
+                                </td>
+                                <td className="p-2.5 text-right font-mono tabular-nums text-xs font-semibold text-primary">
+                                  + {formatRupiah(sub.pemasukan)}
+                                </td>
+                                <td className="p-2.5 text-center">
+                                  <div className="flex items-center justify-center gap-1.5">
+                                    {canDeleteFinance && (
+                                      <>
+                                        <button type="button" onClick={() => handleOpenEdit(sub, 'cashflow')} className="p-1 text-muted hover:text-primary transition-colors cursor-pointer" title="Edit Transaksi"><Edit2 size={14} /></button>
+                                        <button type="button" onClick={() => handleDeleteItem(sub, 'cashflow')} className="p-1 text-muted hover:text-destructive transition-colors cursor-pointer" title="Hapus Transaksi"><Trash2 size={14} /></button>
+                                      </>
+                                    )}
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </React.Fragment>
+                        )
+                      }
                       const isPindah = isPindahSaldo(item)
                       const isInc = parseFloat(item.pemasukan || 0) > 0
                       const nominal = isInc ? item.pemasukan : item.pengeluaran
@@ -2526,7 +2739,10 @@ const Finance = () => {
                   <option value={100}>100</option>
                   <option value={0}>Semua</option>
                 </select>
-                <span>Total: <strong className="text-foreground">{filteredCashflow.length}</strong> data</span>
+                <span>
+                  Total: <strong className="text-foreground">{displayedCashflowRows.length}</strong> baris
+                  {posViewMode === 'grouped' && displayedCashflowRows.length !== filteredCashflow.length ? ` (${filteredCashflow.length} log)` : ''}
+                </span>
               </div>
 
               {pageSize > 0 && totalPages > 1 && (

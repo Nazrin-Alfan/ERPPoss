@@ -61,7 +61,7 @@ describe('Batch 3: Finance/P&L Parity, Founder, License, Auth & CRM fixes', () =
     expect(metrics.totalTenants).toBe(4)
     expect(metrics.activeTenants).toBe(2)
     expect(metrics.suspendedTenants).toBe(2)
-    expect(metrics.estimatedMRR).toBe(149000)
+    expect(metrics.estimatedMRR).toBe(79000)
   })
 
   it('rejects REVOKED/SUSPENDED/EXPIRED licenses even when expiry date is in the future', () => {
@@ -207,10 +207,6 @@ describe('Batch 3: Finance/P&L Parity, Founder, License, Auth & CRM fixes', () =
     const loginPage = readRepoFile('src/pages/Login.jsx')
     expect(loginPage).not.toContain("!cleanIdentifier.includes('.')")
     expect(loginPage).not.toContain("!identifier.includes('.')")
-
-    const superAdminPage = readRepoFile('src/pages/SuperAdmin.jsx')
-    expect(superAdminPage).toContain('valid_until')
-    expect(superAdminPage).toContain('Purge transaksi otomatis hanya tersedia di mode sandbox lokal')
 
     const authCtx = readRepoFile('src/context/AuthContext.jsx')
     expect(authCtx).toContain('switchSeqRef')

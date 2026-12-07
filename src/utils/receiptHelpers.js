@@ -174,29 +174,53 @@ export const DEFAULT_RECEIPT_CONFIG = {
   waShowPaymentBreakdown: true
 }
 
-let _inMemoryConfigStorage = null
+const _inMemoryConfigByTenant = new Map()
 
-const getStorageConfig = () => {
+const resolveReceiptStorageKey = (tenantId = null) => {
+  let resolvedId = tenantId
+  if (!resolvedId) {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        resolvedId = window.localStorage.getItem('relaypos_active_tenant_id') || null
+      }
+    } catch {}
+  }
+  return resolvedId ? `relaypos_receipt_config_${resolvedId}` : 'relaypos_receipt_config'
+}
+
+const getStorageConfig = (tenantId = null) => {
+  const key = resolveReceiptStorageKey(tenantId)
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      const saved = window.localStorage.getItem('relaypos_receipt_config')
+      const saved = window.localStorage.getItem(key)
       if (saved) return JSON.parse(saved)
     }
   } catch {}
-  return _inMemoryConfigStorage
+  return _inMemoryConfigByTenant.get(key) || null
 }
 
-const setStorageConfig = (cfg) => {
+const setStorageConfig = (cfg, tenantId = null) => {
+  const key = resolveReceiptStorageKey(tenantId)
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem('relaypos_receipt_config', JSON.stringify(cfg))
+      window.localStorage.setItem(key, JSON.stringify(cfg))
     }
   } catch {}
-  _inMemoryConfigStorage = cfg
+  _inMemoryConfigByTenant.set(key, cfg)
 }
 
-export const clearReceiptStorageMock = () => {
-  _inMemoryConfigStorage = null
+export const clearReceiptStorageMock = (tenantId = null) => {
+  if (tenantId) {
+    const key = resolveReceiptStorageKey(tenantId)
+    _inMemoryConfigByTenant.delete(key)
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(key)
+      }
+    } catch {}
+    return
+  }
+  _inMemoryConfigByTenant.clear()
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem('relaypos_receipt_config')
@@ -204,18 +228,18 @@ export const clearReceiptStorageMock = () => {
   } catch {}
 }
 
-export const getReceiptConfig = () => {
-  const saved = getStorageConfig()
+export const getReceiptConfig = (tenantId = null) => {
+  const saved = getStorageConfig(tenantId)
   if (saved) {
     return { ...DEFAULT_RECEIPT_CONFIG, ...saved }
   }
   return { ...DEFAULT_RECEIPT_CONFIG }
 }
 
-export const saveReceiptConfig = (newConfig) => {
-  const current = getReceiptConfig()
+export const saveReceiptConfig = (newConfig, tenantId = null) => {
+  const current = getReceiptConfig(tenantId)
   const merged = { ...current, ...newConfig }
-  setStorageConfig(merged)
+  setStorageConfig(merged, tenantId)
   return merged
 }
 

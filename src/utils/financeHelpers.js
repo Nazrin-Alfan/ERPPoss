@@ -407,6 +407,69 @@ export const isNonOperatingCashflow = (item) => {
   )
 }
 
+/** True for POS receipt/settlement income rows eligible for daily rollup in Finance.jsx. */
+export const isPosReceiptIncomeRow = (item) => {
+  if (!item || isNonOperatingCashflow(item)) return false
+  if (!(parseFloat(item.pemasukan || 0) > 0)) return false
+  const src = String(item.id_sumber || '').toUpperCase().trim()
+  const cfId = String(item.id_cashflow || '').toUpperCase().trim()
+  const kat = String(item.kategori || '').toLowerCase().trim()
+  const jenis = String(item.jenis || '').toLowerCase().trim()
+  const ket = String(item.keterangan_transaksi || '').toLowerCase().trim()
+  return (
+    src.startsWith('CF-POS-') ||
+    src.startsWith('CF-SETTLE-') ||
+    cfId.startsWith('CF-POS-') ||
+    cfId.startsWith('CF-SETTLE-') ||
+    kat.includes('pendapatan kasir') ||
+    jenis.includes('pendapatan pos') ||
+    ket.includes('penjualan kasir pos') ||
+    ket.includes('pelunasan pos') ||
+    ket.includes('pemasukan kasir')
+  )
+}
+
+/** Group POS receipt income rows by (tanggal, pocket_id || pos) while preserving non-POS rows 1:1. */
+export const groupDailyPosCashflows = (rows = []) => {
+  if (!Array.isArray(rows) || rows.length === 0) return []
+  const output = []
+  const groupByKey = new Map()
+
+  rows.forEach((item) => {
+    if (!isPosReceiptIncomeRow(item)) {
+      output.push(item)
+      return
+    }
+    const dateKey = String(item.tanggal || '').slice(0, 10)
+    const pocketKey = item.pocket_id || item.pos || 'SALDO CASH'
+    const key = `${dateKey}::${pocketKey}`
+    let group = groupByKey.get(key)
+    if (!group) {
+      group = {
+        isPosSummaryGroup: true,
+        groupKey: key,
+        id_cashflow: `pos-group-${key}`,
+        tanggal: dateKey,
+        pos: item.pos || 'SALDO CASH',
+        pocket_id: item.pocket_id || null,
+        jenis: 'Pemasukan POS',
+        kategori: 'Ringkas Penjualan POS',
+        pemasukan: 0,
+        pengeluaran: 0,
+        txCount: 0,
+        items: [],
+      }
+      groupByKey.set(key, group)
+      output.push(group)
+    }
+    group.pemasukan += parseFloat(item.pemasukan || 0)
+    group.txCount += 1
+    group.items.push(item)
+  })
+
+  return output
+}
+
 export const getLockedCategoriesForJenis = (jenis, masterCategories = [], customKategoriList = [], isIncome = false) => {
   const normJenis = normalizeJenis(jenis || '')
   const map = new Map()
@@ -457,7 +520,7 @@ export const getLockedCategoriesForJenis = (jenis, masterCategories = [], custom
       } else if (normJenis === 'Pengeluaran Carwash') {
         ['Bahan Cuci & Chemical', 'Listrik Carwash', 'Air PAM & Perawatan Mesin Air', 'Servis Hidrolik & Kompresor', 'Perlengkapan Cuci Mobil', 'Operasional'].forEach(k => map.set(k.toLowerCase(), k))
       } else if (normJenis === 'Pengeluaran Bersama') {
-        ['Sewa Tempat Usaha (Bang Awal)', 'Gaji Karyawan Tetap & Leader', 'Listrik, Air & Utilitas', 'Biaya Admin Bank / QRIS', 'Casbon Karyawan'].forEach(k => map.set(k.toLowerCase(), k))
+        ['Sewa Tempat Usaha', 'Gaji Karyawan Tetap & Leader', 'Listrik, Air & Utilitas', 'Biaya Admin Bank / QRIS', 'Casbon Karyawan'].forEach(k => map.set(k.toLowerCase(), k))
       } else if (normJenis === 'Casbon') {
         ['Casbon Karyawan', 'Casbon'].forEach(k => map.set(k.toLowerCase(), k))
       } else if (normJenis === 'Operasional') {

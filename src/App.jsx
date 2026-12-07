@@ -10,6 +10,7 @@ import LicenseExpiredLockout from './components/auth/LicenseExpiredLockout'
 import ActivateLicenseModal from './components/auth/ActivateLicenseModal'
 import { ShieldAlert } from 'lucide-react'
 import { BUSINESS_TYPES, getTenantFeatures } from './utils/businessCapabilities'
+import { parseMidtransReturnOrderId } from './utils/licenseHelpers'
 import { ROLES, ROLE_PERMISSIONS, getRoleLandingRoute, hasAnyPermission } from './constants/roles'
 import { api } from './services/apiAdapter'
 
@@ -43,7 +44,6 @@ const Reports = lazy(() => import('./pages/Reports'))
 const CRM = lazy(() => import('./pages/CRM'))
 const Gudang = lazy(() => import('./pages/Gudang'))
 const Konsolidasi = lazy(() => import('./pages/Konsolidasi'))
-const SuperAdmin = ENABLE_FOUNDER_CONSOLE ? lazy(() => import('./pages/SuperAdmin')) : () => null
 const Founder = ENABLE_FOUNDER_CONSOLE ? lazy(() => import('./pages/Founder')) : () => null
 const Database = ENABLE_FOUNDER_CONSOLE ? lazy(() => import('./pages/Database')) : () => null
 
@@ -158,7 +158,13 @@ export const AppContent = () => {
   const resolvedMode = themeCtx.resolvedMode || 'light'
   const setRoutePath = themeCtx.setRoutePath
   const setActiveUserId = themeCtx.setActiveUserId
-  const [showActivateModal, setShowActivateModal] = useState(false)
+  const [showActivateModal, setShowActivateModal] = useState(() =>
+    Boolean(
+      typeof window !== 'undefined' &&
+      parseMidtransReturnOrderId(window.location.search) &&
+      window.location.pathname !== '/admin'
+    )
+  )
   const isSuperAdmin = profile?.role === ROLES.SUPER_ADMIN || profile?.is_super_admin
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -303,7 +309,7 @@ export const AppContent = () => {
         )}
 
         <div className={`relative flex-1 md:min-h-0 ${showSidebar ? 'pb-24 md:pb-0' : ''}`}>
-          <ErrorBoundary>
+          <ErrorBoundary key={location.pathname}>
             <Suspense fallback={<PageLoader />}>
               <Routes>
               {/* Rute Publik: Landing Page, Panduan Pengguna & Auth */}

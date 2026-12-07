@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { supabase } from '../supabaseClient'
+import { supabase, isCloudBackend } from '../supabaseClient'
 import {
   calculateFounderPlatformMetrics,
   toggleTenantSubscriptionStatus,
@@ -284,12 +284,15 @@ export default function Founder() {
           res = rpcResult.data
           usedRpc = true
         } else if (rpcResult.error) {
-          console.warn('RPC fn_founder_create_tenant error, evaluating fallback:', rpcResult.error)
+          if (isCloudBackend) {
+            throw new Error(rpcResult.error.message || 'Gagal membuat tenant via RPC fn_founder_create_tenant')
+          }
+          console.warn('RPC fn_founder_create_tenant error, using local fallback:', rpcResult.error)
         }
       }
 
-      // Fallback untuk mock environment jika RPC tidak tersedia
-      if (!usedRpc) {
+      // Fallback hanya untuk mode lokal / mock jika RPC tidak tersedia
+      if (!usedRpc && !isCloudBackend) {
         const payload = createCleanTenantPayload(createForm)
         const { error: tErr } = await supabase.from('tenants').insert([payload.tenant])
         if (tErr) throw new Error(tErr.message || 'Gagal menyimpan data tenant')
@@ -398,7 +401,7 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
     const targetPhone = cleanPhone.startsWith('0') ? '62' + cleanPhone.slice(1) : cleanPhone
     const text = encodeURIComponent(getWhatsAppMessageText(createdTenantResult))
     const url = targetPhone ? `https://wa.me/${targetPhone}?text=${text}` : `https://api.whatsapp.com/send?text=${text}`
-    window.open(url, '_blank')
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   // Aksi Arsipkan Tenant (Soft Delete)
@@ -428,6 +431,15 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
         })
         .eq('id', tenantToArchive.id)
       if (tErr) throw tErr
+
+      const { error: lErr } = await supabase
+        .from('tenant_licenses')
+        .update({
+          status: 'SUSPENDED',
+          updated_at: updated.updated_at
+        })
+        .eq('tenant_id', tenantToArchive.id)
+      if (lErr) console.warn('Archive tenant license warning:', lErr)
       setTenants(prev => prev.map(t => t.id === tenantToArchive.id ? updated : t))
       showNotification(`📦 Tenant "${tenantToArchive.nama}" berhasil dipindahkan ke Arsip (Data tetap aman).`)
       setTenantToArchive(null)
@@ -485,13 +497,15 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
       tenants: tenants,
       transactions: transactions
     }
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupData, null, 2))
+    const blob = new Blob([JSON.stringify(backupData, null, 2)], { type: 'application/json;charset=utf-8' })
+    const blobUrl = URL.createObjectURL(blob)
     const downloadAnchor = document.createElement('a')
-    downloadAnchor.setAttribute("href", dataStr)
-    downloadAnchor.setAttribute("download", `relaypos_platform_backup_${Date.now()}.json`)
+    downloadAnchor.setAttribute('href', blobUrl)
+    downloadAnchor.setAttribute('download', `relaypos_platform_backup_${Date.now()}.json`)
     document.body.appendChild(downloadAnchor)
     downloadAnchor.click()
     downloadAnchor.remove()
+    URL.revokeObjectURL(blobUrl)
     showNotification('📦 Database platform snapshot berhasil diekspor!')
   }
 

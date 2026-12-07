@@ -141,59 +141,76 @@ const Karyawan = () => {
   }
 
   // Load Initial Karyawan Lists & Auto-sync Registered Staff to Karyawan Kantor
-  const loadKaryawanData = async () => {
+  const loadKaryawanData = async (isCancelled = () => false) => {
+    const tid = activeTenant?.id || profile?.tenant_id
+    if (!tid) {
+      setKaryawanCuciList([])
+      setKaryawanKantorList([])
+      setStaffList([])
+      setLoading(false)
+      return
+    }
     setLoading(true)
     try {
-      // 1. Fetch Karyawan Cuci
+      // 1. Fetch Karyawan Cuci (strict tenant filter)
       let realKaryawanCuci = []
-      try {
-        const { data: kc } = await supabase.from('karyawan_cuci').select('*').order('nama', { ascending: true })
-        realKaryawanCuci = kc || []
-      } catch (e) {
-        console.warn('karyawan_cuci read error:', e)
-      }
+      const { data: kc, error: kcErr } = await supabase
+        .from('karyawan_cuci')
+        .select('*')
+        .eq('tenant_id', tid)
+        .order('nama', { ascending: true })
+      if (kcErr) throw kcErr
+      realKaryawanCuci = kc || []
+      if (isCancelled()) return
       setKaryawanCuciList(realKaryawanCuci)
 
-      // 2. Fetch Karyawan Kantor Eksisting
+      // 2. Fetch Karyawan Kantor Eksisting (strict tenant filter)
       let realKaryawanKantor = []
-      try {
-        const { data: kk } = await supabase.from('karyawan_kantor').select('*').order('nama', { ascending: true })
-        realKaryawanKantor = kk || []
-      } catch (e) {
-        console.warn('karyawan_kantor read error:', e)
-      }
+      const { data: kk, error: kkErr } = await supabase
+        .from('karyawan_kantor')
+        .select('*')
+        .eq('tenant_id', tid)
+        .order('nama', { ascending: true })
+      if (kkErr) throw kkErr
+      realKaryawanKantor = kk || []
 
-      // 3. Fetch Profil Akun Staf (Daftar Staf Baru)
+      // 3. Fetch Profil Akun Staf (Daftar Staf Baru, strict tenant filter)
       let registeredStaff = []
-      try {
-        const { data: profs } = await supabase.from('profiles').select('*').order('created_at', { ascending: false })
-        registeredStaff = profs || []
-        setStaffList(registeredStaff)
-      } catch (e) {
-        console.warn('profiles read error:', e)
-      }
+      const { data: profs, error: profErr } = await supabase
+        .from('profiles')
+        .select('*')
+        .eq('tenant_id', tid)
+        .order('created_at', { ascending: false })
+      if (profErr) throw profErr
+      registeredStaff = profs || []
+      if (isCancelled()) return
+      setStaffList(registeredStaff)
 
       // 3B. Fetch Daftar Cabang & Kantong Saldo Aktif (untuk pendaftaran staf & sumber dana gaji)
       try {
-        const tid = activeTenant?.id || profile?.tenant_id
-        let brQ = supabase.from('branches').select('id, nama, kode, is_active').order('created_at', { ascending: true })
-        if (tid) brQ = brQ.eq('tenant_id', tid)
-        const { data: brData } = await brQ
+        const { data: brData } = await supabase
+          .from('branches')
+          .select('id, nama, kode, is_active')
+          .eq('tenant_id', tid)
+          .order('created_at', { ascending: true })
+        if (isCancelled()) return
         setTenantBranches((brData || []).filter(b => b.is_active !== false))
       } catch (e) {
         console.warn('branches read error:', e)
       }
       try {
-        const tid = activeTenant?.id || profile?.tenant_id
-        let pkQ = supabase.from('v_pocket_balances').select('id, pos, label, tipe, is_active')
-        if (tid) pkQ = pkQ.eq('tenant_id', tid)
-        let { data: pkData, error: pkErr } = await pkQ
+        let { data: pkData, error: pkErr } = await supabase
+          .from('v_pocket_balances')
+          .select('id, pos, label, tipe, is_active')
+          .eq('tenant_id', tid)
         if (pkErr || !Array.isArray(pkData)) {
-          let fbQ = supabase.from('pos_balances').select('id, pos, label, tipe, is_active')
-          if (tid) fbQ = fbQ.eq('tenant_id', tid)
-          const fbRes = await fbQ
+          const fbRes = await supabase
+            .from('pos_balances')
+            .select('id, pos, label, tipe, is_active')
+            .eq('tenant_id', tid)
           pkData = fbRes.data
         }
+        if (isCancelled()) return
         setPocketOptions((pkData || []).filter(p => p.is_active !== false))
       } catch (e) {
         console.warn('pockets read error:', e)
@@ -205,38 +222,42 @@ const Karyawan = () => {
         existingKaryawanKantor: realKaryawanKantor
       })
 
-      // Simpan record baru ke tabel karyawan_kantor agar tersimpan permanen
+      // Simpan record baru ke tabel karyawan_kantor secara batch agar tidak N+1
       if (newRecordsToInsert.length > 0) {
         try {
-          for (const newRec of newRecordsToInsert) {
-            const recToSave = { ...newRec }
-            // Cegah error 22P02 pada cloud database jika branch_id / tenant_id / profile_id berupa string mock
+          const rowsToSave = newRecordsToInsert.map((newRec) => {
+            const recToSave = { ...newRec, tenant_id: newRec.tenant_id || tid }
             if (!supabase.isLocal) {
               if (!isValidUUID(recToSave.branch_id)) delete recToSave.branch_id
               if (!isValidUUID(recToSave.tenant_id)) delete recToSave.tenant_id
               if (!isValidUUID(recToSave.profile_id)) delete recToSave.profile_id
             }
-            await supabase.from('karyawan_kantor').insert(recToSave)
-          }
+            return recToSave
+          })
+          const { error: syncErr } = await supabase.from('karyawan_kantor').insert(rowsToSave)
+          if (syncErr) console.warn('Auto-sync insert into karyawan_kantor notice:', syncErr)
         } catch (syncErr) {
           console.warn('Auto-sync insert into karyawan_kantor notice:', syncErr)
         }
       }
 
-      setKaryawanKantorList(mergedList)
+      if (!isCancelled()) setKaryawanKantorList(mergedList)
     } catch (err) {
       console.error('Error loading employee lists:', err)
+      if (!isCancelled()) setError(err?.message || 'Gagal memuat daftar karyawan.')
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }
 
   useEffect(() => {
-    loadKaryawanData()
+    let cancelled = false
+    loadKaryawanData(() => cancelled)
+    return () => { cancelled = true }
   }, [activeTenant?.id])
 
   // Fetch Carwash Wages and Cashflow Deductions
-  const fetchCarwashWages = async () => {
+  const fetchCarwashWages = async (isCancelled = () => false) => {
     setLoading(true)
     setError('')
     try {
@@ -246,21 +267,23 @@ const Karyawan = () => {
           startDate: wagesStartDate,
           endDate: wagesEndDate
         })
+      if (isCancelled()) return
       setCarwashWagesList(cwData)
       setCashflowList(cfData)
       setPengeluaranList(expData)
     } catch (err) {
       console.error('Error fetching carwash wages/deductions:', err)
-      setError('Gagal memuat data upah & potongan.')
+      if (!isCancelled()) setError('Gagal memuat data upah & potongan.')
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }
 
   useEffect(() => {
-    if (activeTab === 'wages') {
-      fetchCarwashWages()
-    }
+    if (activeTab !== 'wages') return undefined
+    let cancelled = false
+    fetchCarwashWages(() => cancelled)
+    return () => { cancelled = true }
   }, [activeTab, wagesStartDate, wagesEndDate, activeTenant?.id])
 
   // Wages Report Aggregation logic (merujuk pada ID karyawan cuci terlebih dahulu)
@@ -302,6 +325,12 @@ const Karyawan = () => {
 
   const handleProcessWagePayment = async (e) => {
     e.preventDefault()
+    const tid = activeTenant?.id || profile?.tenant_id
+    if (!tid) return setError('Tenant aktif tidak ditemukan.')
+    const parsedPayAmount = parseFloat(payForm.amountToPay)
+    if (!Number.isFinite(parsedPayAmount) || parsedPayAmount <= 0) {
+      return setError('Nominal pembayaran gaji harus lebih besar dari 0.')
+    }
     setLoading(true)
     setError('')
     setSuccess('')
@@ -310,20 +339,21 @@ const Karyawan = () => {
       const { error: err } = await supabase
         .from('cashflow')
         .insert({
+          tenant_id: tid,
           id_cashflow: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).substring(2),
           tanggal: new Date().toLocaleDateString('en-CA'),
           keterangan_transaksi: payForm.note,
           jenis: 'Pengeluaran',
           kategori: 'Gaji Karyawan',
           pemasukan: 0,
-          pengeluaran: parseFloat(payForm.amountToPay) || 0,
+          pengeluaran: parsedPayAmount,
           pos: payForm.fundSource,
           ...(matchedPocket?.id && (supabase.isLocal || isValidUUID(matchedPocket.id)) ? { pocket_id: matchedPocket.id } : {}),
           ...(isValidUUID(payForm.workerId) ? { karyawan_id: payForm.workerId } : {})
         })
       if (err) throw err
       
-      setSuccess(`Berhasil mencatat pembayaran gaji ${payForm.workerName} sebesar ${formatRupiah(payForm.amountToPay)}!`)
+      setSuccess(`Berhasil mencatat pembayaran gaji ${payForm.workerName} sebesar ${formatRupiah(parsedPayAmount)}!`)
       setShowPayModal(false)
       await fetchCarwashWages() // Refresh data
     } catch (err) {
@@ -338,13 +368,15 @@ const Karyawan = () => {
   const handleAddKaryawanCuci = async (e) => {
     e.preventDefault()
     if (!newKaryawanCuci.trim()) return
+    const tid = activeTenant?.id || profile?.tenant_id
+    if (!tid) return setError('Tenant aktif tidak ditemukan.')
     setLoading(true)
     setError('')
     setSuccess('')
     try {
       const { error: err } = await supabase
         .from('karyawan_cuci')
-        .insert({ nama: newKaryawanCuci.trim().toUpperCase() })
+        .insert({ tenant_id: tid, nama: newKaryawanCuci.trim().toUpperCase() })
 
       if (err) throw err
       
@@ -362,6 +394,8 @@ const Karyawan = () => {
   const handleDeleteKaryawanCuci = async (id, name) => {
     const confirmed = await showConfirm(`Apakah Anda yakin ingin menghapus karyawan cuci "${name}"?`, 'Hapus Karyawan Cuci')
     if (!confirmed) return
+    const tid = activeTenant?.id || profile?.tenant_id
+    if (!tid) return setError('Tenant aktif tidak ditemukan.')
     setLoading(true)
     setError('')
     setSuccess('')
@@ -370,6 +404,7 @@ const Karyawan = () => {
         .from('karyawan_cuci')
         .delete()
         .eq('id', id)
+        .eq('tenant_id', tid)
 
       if (err) throw err
 
@@ -387,6 +422,8 @@ const Karyawan = () => {
   const handleAddKaryawanKantor = async (e) => {
     e.preventDefault()
     if (!newKaryawanKantor.trim()) return
+    const tid = activeTenant?.id || profile?.tenant_id
+    if (!tid) return setError('Tenant aktif tidak ditemukan.')
     setLoading(true)
     setError('')
     setSuccess('')
@@ -395,6 +432,7 @@ const Karyawan = () => {
       const { error: err } = await supabase
         .from('karyawan_kantor')
         .insert({ 
+          tenant_id: tid,
           id_karyawan: `kk_man_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
           nama: cleanName,
           role: 'Staff Kantor',
@@ -448,13 +486,15 @@ const Karyawan = () => {
         if (!res.success) throw new Error(res.error)
         setSuccess(`Akun staf & karyawan kantor "${name}" berhasil dinonaktifkan secara terpadu (Opsi A)!`)
       } else {
+        const tid = activeTenant?.id || profile?.tenant_id
+        if (!tid) throw new Error('Tenant aktif tidak ditemukan.')
         const targetId = item?.id || id
         let err = null
         if (targetId) {
-          const res = await supabase.from('karyawan_kantor').delete().eq('id', targetId)
+          const res = await supabase.from('karyawan_kantor').delete().eq('id', targetId).eq('tenant_id', tid)
           err = res.error
         } else {
-          const res = await supabase.from('karyawan_kantor').delete().eq('nama', name)
+          const res = await supabase.from('karyawan_kantor').delete().eq('nama', name).eq('tenant_id', tid)
           err = res.error
         }
         if (err) throw err
@@ -561,14 +601,16 @@ const Karyawan = () => {
       if (!res.success) throw new Error(res.error)
 
       const createdProfileId = isValidUUID(res?.user?.id) ? res.user.id : null
+      const tid = activeTenant?.id || profile?.tenant_id
 
       // 1. Jika role Kasir, pastikan tertaut via profile_id ke tabel kasir untuk dropdown POS
-      if (staffForm.role === ROLES.KASIR) {
+      if (staffForm.role === ROLES.KASIR && tid) {
         let existingKasir = null
         if (createdProfileId) {
           const { data: kByProf } = await supabase
             .from('kasir')
             .select('id')
+            .eq('tenant_id', tid)
             .eq('profile_id', createdProfileId)
             .maybeSingle()
           existingKasir = kByProf
@@ -577,6 +619,7 @@ const Karyawan = () => {
           const { data: kByName } = await supabase
             .from('kasir')
             .select('id, profile_id')
+            .eq('tenant_id', tid)
             .eq('nama', cleanNama)
             .maybeSingle()
           existingKasir = kByName
@@ -586,6 +629,7 @@ const Karyawan = () => {
           const { error: kasirErr } = await supabase
             .from('kasir')
             .insert({
+              tenant_id: tid,
               nama: cleanNama,
               is_active: true,
               ...(createdProfileId ? { profile_id: createdProfileId } : {})
@@ -597,38 +641,44 @@ const Karyawan = () => {
       }
 
       // 2. ARSITEKTUR SINKRONISASI: Otomatis tambahkan juga ke tabel karyawan_kantor (tautkan profile_id)
-      try {
-        let existingKk = null
-        if (createdProfileId) {
-          const { data: kkByProf } = await supabase
-            .from('karyawan_kantor')
-            .select('id')
-            .eq('profile_id', createdProfileId)
-            .maybeSingle()
-          existingKk = kkByProf
-        }
-        if (!existingKk) {
-          const { data: kkByName } = await supabase
-            .from('karyawan_kantor')
-            .select('id')
-            .eq('nama', cleanNama)
-            .maybeSingle()
-          existingKk = kkByName
-        }
+      if (tid) {
+        try {
+          let existingKk = null
+          if (createdProfileId) {
+            const { data: kkByProf } = await supabase
+              .from('karyawan_kantor')
+              .select('id')
+              .eq('tenant_id', tid)
+              .eq('profile_id', createdProfileId)
+              .maybeSingle()
+            existingKk = kkByProf
+          }
+          if (!existingKk) {
+            const { data: kkByName } = await supabase
+              .from('karyawan_kantor')
+              .select('id')
+              .eq('tenant_id', tid)
+              .eq('nama', cleanNama)
+              .maybeSingle()
+            existingKk = kkByName
+          }
 
-        if (!existingKk) {
-          await supabase.from('karyawan_kantor').insert({
-            id_karyawan: `kk_auto_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-            ...(createdProfileId ? { profile_id: createdProfileId } : {}),
-            nama: cleanNama,
-            role: staffForm.role,
-            email: staffForm.email.trim(),
-            source: 'staff_registration',
-            created_at: new Date().toISOString()
-          })
+          if (!existingKk) {
+            const { error: kkInsErr } = await supabase.from('karyawan_kantor').insert({
+              tenant_id: tid,
+              id_karyawan: `kk_auto_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+              ...(createdProfileId ? { profile_id: createdProfileId } : {}),
+              nama: cleanNama,
+              role: staffForm.role,
+              email: staffForm.email.trim(),
+              source: 'staff_registration',
+              created_at: new Date().toISOString()
+            })
+            if (kkInsErr) console.warn('Auto-insert to karyawan_kantor error:', kkInsErr)
+          }
+        } catch (kkSyncErr) {
+          console.warn('Auto-insert to karyawan_kantor notice:', kkSyncErr)
         }
-      } catch (kkSyncErr) {
-        console.warn('Auto-insert to karyawan_kantor notice:', kkSyncErr)
       }
 
       setSuccess(`Staf baru "${cleanNama}" (${staffForm.role}) berhasil didaftarkan dan otomatis tercatat di section Karyawan Kantor!`)

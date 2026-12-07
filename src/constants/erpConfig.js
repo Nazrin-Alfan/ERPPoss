@@ -14,5 +14,5 @@ export const DEVELOPER_CONFIG = {
   supportEmail: 'support@relaypos.com',
   bankName: 'BCA / Mandiri / QRIS',
   bankAccount: 'Konfirmasi WhatsApp CS RelayPOS',
-  standardAnnualPrice: 3600000
+  standardAnnualPrice: 1788000
 }

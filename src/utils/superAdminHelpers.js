@@ -25,7 +25,8 @@ export const generateSerialLicenseKey = (tierCode = 'PRO_ANNUAL', durationYears 
     checksumPart += chars.charAt(Math.floor(Math.random() * chars.length))
   }
 
-  const prefix = tierCode.startsWith('PRO') ? 'PRO' : 'STD'
+  const upper = String(tierCode || '').toUpperCase()
+  const prefix = upper.startsWith('ENT') ? 'ENT' : upper.startsWith('PRO') ? 'PRO' : 'STA'
   return `RLPOS-${prefix}-${currentYear}-${randomPart}-${checksumPart}`
 }
 
@@ -122,8 +123,8 @@ export const createCleanTenantPayload = ({
       status: 'ACTIVE',
       started_at: now.toISOString(),
       expires_at: expiryDate.toISOString(),
-      max_branches: 3,
-      max_devices: 10,
+      max_branches: String(tier).toLowerCase().includes('ent') ? 3 : 1,
+      max_devices: String(tier).toLowerCase().includes('ent') ? 50 : String(tier).toLowerCase().includes('pro') ? 15 : 3,
       notes: `Lisensi Resmi Diaktivasi oleh Super Admin untuk ${storeName}`,
       created_at: now.toISOString()
     },

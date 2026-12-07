@@ -484,6 +484,8 @@ export function applyDevMockSeedData(data, now = new Date()) {
         harga: cwPrice,
         anggota_1: cw.anggota_1 || 'Angga',
         anggota_2: cw.anggota_2 || 'Ferry',
+        gaji_pencuci: cw.gaji_pencuci ?? ((cw.komisi_1 ?? Math.round(cwPrice * 0.15)) + (cw.komisi_2 ?? Math.round(cwPrice * 0.15))),
+        gaji_anggota: cw.gaji_anggota ?? Math.round(cwPrice * 0.15),
         komisi_1: cw.komisi_1 ?? Math.round(cwPrice * 0.15),
         komisi_2: cw.komisi_2 ?? Math.round(cwPrice * 0.15),
         status: cw.status || statusBayar,

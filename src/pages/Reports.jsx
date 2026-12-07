@@ -19,6 +19,7 @@ import {
 import InteractiveCalendar from '../components/InteractiveCalendar'
 import { formatRupiah, parseDateSafe } from '../utils/helpers'
 import { isPindahSaldo, isNonOperatingCashflow } from '../utils/financeHelpers'
+import { resolveCarwashWage } from '../utils/carwashHelpers'
 import {
   isTestOrCancelledStruk,
   isTukarUangStruk,
@@ -110,7 +111,7 @@ const Reports = () => {
   const [posAccountList, setPosAccountList] = useState([])
   const receiptConfig = useMemo(() => getReceiptConfig(), [])
 
-  const fetchReportsData = async () => {
+  const fetchReportsData = async (isCancelled = () => false) => {
     setLoading(true)
     setErrorMsg('')
     try {
@@ -159,6 +160,7 @@ const Reports = () => {
       }
 
       if (balErr) throw balErr
+      if (isCancelled()) return
 
       let cash = 0, rekY = 0, rekN = 0, rekR = 0
       const activePockets = (dbBal || [])
@@ -183,15 +185,17 @@ const Reports = () => {
 
     } catch (err) {
       console.error('Error fetching reports data:', err)
-      setErrorMsg(err.message || String(err))
+      if (!isCancelled()) setErrorMsg(err.message || String(err))
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }
 
   useEffect(() => {
-    if (timeRange === 'custom' && (!startDate || !endDate)) return
-    fetchReportsData()
+    if (timeRange === 'custom' && (!startDate || !endDate)) return undefined
+    let cancelled = false
+    fetchReportsData(() => cancelled)
+    return () => { cancelled = true }
   }, [timeRange, startDate, endDate, activeTenant?.id])
 
   const isDateInRange = useCallback((dateStr) => {
@@ -292,7 +296,7 @@ const Reports = () => {
     let carwashCommission = 0
     filteredCarwashList.forEach(cw => {
       carwashRevenue += parseFloat(cw.harga || 0)
-      carwashCommission += (parseFloat(cw.komisi_1 || 0) + parseFloat(cw.komisi_2 || 0))
+      carwashCommission += resolveCarwashWage(cw)
     })
 
     let otherIncome = 0

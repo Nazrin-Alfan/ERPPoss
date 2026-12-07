@@ -3,7 +3,7 @@ import { supabase } from '../supabaseClient'
 import { api } from '../services/apiAdapter'
 import { DEFAULT_TENANT_ID, DEFAULT_BRANCH_ID } from '../constants/erpConfig'
 import { ROLES, sanitizeRoleOverrides } from '../constants/roles'
-import { evaluateLicenseStatus } from '../utils/licenseHelpers'
+import { evaluateLicenseStatus, resolveBillingPlan } from '../utils/licenseHelpers'
 import { DEFAULT_RECEIPT_CONFIG, getReceiptConfig, saveReceiptConfig } from '../utils/receiptHelpers'
 import { filterOwnerAccessibleTenants } from '../services/consolidationService'
 
@@ -22,7 +22,8 @@ const AuthContext = createContext({
   oauthError: '',
   clearOAuthError: () => {},
   loadTenantLicense: async () => {},
-  activateLicenseKey: async () => {},
+  startLicensePayment: async () => {},
+  checkLicensePaymentStatus: async () => {},
   refreshLicense: async () => {},
   switchTenant: () => {},
   refreshTenants: async () => {},
@@ -852,55 +853,195 @@ export const AuthProvider = ({ children }) => {
     }
   }
 
-  // Fungsi Aktivasi Serial Key Lisensi Tenant
-  const activateLicenseKey = async (serialKey) => {
-    if (!activeTenant) throw new Error('Tidak ada tenant aktif terpilih.')
-    const cleanKey = (serialKey || '').trim().toUpperCase()
-    if (!cleanKey || cleanKey.length < 8) {
-      throw new Error('Format kunci lisensi tidak valid (minimal 8 karakter).')
+  const MIDTRANS_DEV_ORDER_PREFIX = 'relaypos_midtrans_dev_order_'
+
+  const applyLocalLicenseUpgrade = async (tenantId, plan, orderId) => {
+    const now = new Date()
+    const { data: existingLic } = await supabase
+      .from('tenant_licenses')
+      .select('id, valid_until, expires_at')
+      .eq('tenant_id', tenantId)
+      .limit(1)
+    const current = Array.isArray(existingLic) && existingLic.length > 0 ? existingLic[0] : null
+    const currExpiryRaw = current?.valid_until || current?.expires_at
+    const baseDate = currExpiryRaw && new Date(currExpiryRaw) > now ? new Date(currExpiryRaw) : now
+    const newExpiry = new Date(baseDate.getTime() + plan.durationDays * 86400000).toISOString()
+
+    if (current) {
+      await supabase
+        .from('tenant_licenses')
+        .update({
+          license_key: `MID-${orderId}`,
+          status: 'ACTIVE',
+          tier: plan.tierCode,
+          plan: plan.tierCode,
+          max_branches: plan.maxBranches,
+          max_users: plan.maxUsers,
+          valid_until: newExpiry,
+          expires_at: newExpiry,
+          updated_at: now.toISOString()
+        })
+        .eq('tenant_id', tenantId)
+    } else {
+      await supabase.from('tenant_licenses').insert({
+        id: `lic_${Date.now()}`,
+        tenant_id: tenantId,
+        license_key: `MID-${orderId}`,
+        status: 'ACTIVE',
+        tier: plan.tierCode,
+        plan: plan.tierCode,
+        max_branches: plan.maxBranches,
+        max_users: plan.maxUsers,
+        started_at: now.toISOString(),
+        valid_until: newExpiry,
+        expires_at: newExpiry,
+        created_at: now.toISOString(),
+        updated_at: now.toISOString()
+      })
     }
+    await loadTenantLicense(tenantId, profile)
+  }
 
-    // Panggil RPC aman sisi server fn_activate_license_key
-    const { data: rpcRes, error: rpcErr } = await supabase.rpc('fn_activate_license_key', {
-      p_license_key: cleanKey,
-      p_tenant_id: activeTenant.id
-    })
+  // Mulai transaksi Midtrans Snap untuk pembayaran lisensi tenant
+  const startLicensePayment = async ({ tierCode = 'pro', billingCycle = 'ANNUAL', returnUrl = null } = {}) => {
+    if (!activeTenant?.id) throw new Error('Tidak ada tenant aktif terpilih.')
+    const resolved = resolveBillingPlan(tierCode, billingCycle)
 
-    if (rpcErr) {
-      // Fallback untuk mock database lokal jika RPC belum didaftarkan di client emulator
-      const isMissingRpc = rpcErr.message?.includes('function') && rpcErr.message?.includes('does not exist')
-      if (isMissingRpc && String(activeTenant.id).startsWith('tenant_')) {
-        const newExpiry = new Date()
-        newExpiry.setFullYear(newExpiry.getFullYear() + 1)
-        const expiryIso = newExpiry.toISOString()
-
-        const { data: existingLic } = await supabase
-          .from('tenant_licenses')
-          .select('id')
-          .eq('tenant_id', activeTenant.id)
-          .limit(1)
-
-        if (existingLic && existingLic.length > 0) {
-          await supabase
-            .from('tenant_licenses')
-            .update({
-              license_key: cleanKey,
-              status: 'ACTIVE',
-              expires_at: expiryIso,
-              valid_until: expiryIso,
-              tier: 'PRO_ANNUAL',
-              plan: 'pro',
-              updated_at: new Date().toISOString()
-            })
-            .eq('tenant_id', activeTenant.id)
+    if (api.isCloud && typeof supabase.functions?.invoke === 'function') {
+      const targetReturnUrl = returnUrl || (typeof window !== 'undefined' ? window.location.href : undefined)
+      const { data, error } = await supabase.functions.invoke('midtrans-license-checkout', {
+        body: {
+          action: 'create',
+          tenant_id: activeTenant.id,
+          tier_code: resolved.tierCode,
+          billing_cycle: resolved.billingCycle,
+          return_url: targetReturnUrl
         }
-      } else {
-        throw new Error(rpcErr.message || 'Gagal mengaktivasi lisensi di server.')
+      })
+      if (error || !data?.redirect_url) {
+        throw new Error(data?.error || error?.message || 'Gagal memulai pembayaran Midtrans.')
+      }
+      return {
+        orderId: data.order_id,
+        redirectUrl: data.redirect_url,
+        amount: data.amount,
+        tierCode: data.tier_code,
+        billingCycle: data.billing_cycle
       }
     }
 
+    if (import.meta.env.DEV && import.meta.env.VITE_MIDTRANS_DEV_PROXY === 'true' && typeof fetch === 'function') {
+      const targetReturnUrl = returnUrl || (typeof window !== 'undefined' ? window.location.href : undefined)
+      const res = await fetch('/__midtrans-dev/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create',
+          tenant_id: activeTenant.id,
+          tier_code: resolved.tierCode,
+          billing_cycle: resolved.billingCycle,
+          return_url: targetReturnUrl,
+          customer_name: profile?.nama || 'Owner',
+          customer_email: profile?.email || user?.email || undefined
+        })
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data?.redirect_url) {
+        throw new Error(data?.error || 'Gagal memulai pembayaran Midtrans Sandbox.')
+      }
+      try {
+        localStorage.setItem(
+          `${MIDTRANS_DEV_ORDER_PREFIX}${data.order_id}`,
+          JSON.stringify({
+            tenantId: activeTenant.id,
+            tierCode: resolved.tierCode,
+            billingCycle: resolved.billingCycle,
+            durationDays: resolved.durationDays,
+            maxBranches: resolved.maxBranches,
+            maxUsers: resolved.maxUsers,
+            totalPrice: resolved.totalPrice
+          })
+        )
+      } catch {
+        // ignore storage errors in restricted contexts
+      }
+      return {
+        orderId: data.order_id,
+        redirectUrl: data.redirect_url,
+        token: data.token,
+        amount: data.amount,
+        tierCode: data.tier_code,
+        billingCycle: data.billing_cycle
+      }
+    }
+
+    // shortcut: local sandbox simulates Midtrans Snap settlement when dev proxy is disabled (Vitest / no key)
+    const orderId = `RLPOS-LOCAL-${Date.now().toString(36).toUpperCase()}`
+    await applyLocalLicenseUpgrade(activeTenant.id, resolved, orderId)
+    return {
+      simulated: true,
+      status: 'PAID',
+      orderId,
+      amount: resolved.totalPrice,
+      tierCode: resolved.tierCode,
+      billingCycle: resolved.billingCycle
+    }
+  }
+
+  // Verifikasi manual/callback status order Midtrans ke server
+  const checkLicensePaymentStatus = async (orderId) => {
+    if (!activeTenant?.id || !orderId) throw new Error('Order ID pembayaran tidak ditemukan.')
+    if (api.isCloud && typeof supabase.functions?.invoke === 'function') {
+      const { data, error } = await supabase.functions.invoke('midtrans-license-checkout', {
+        body: {
+          action: 'status',
+          tenant_id: activeTenant.id,
+          order_id: orderId
+        }
+      })
+      if (error) throw new Error(error.message || 'Gagal memeriksa status pembayaran.')
+      if (data?.status === 'PAID') {
+        await loadTenantLicense(activeTenant.id, profile)
+      }
+      return data
+    }
+
+    if (import.meta.env.DEV && import.meta.env.VITE_MIDTRANS_DEV_PROXY === 'true' && typeof fetch === 'function') {
+      const res = await fetch('/__midtrans-dev/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'status', order_id: orderId })
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data?.error || 'Gagal memeriksa status pembayaran Midtrans Sandbox.')
+      }
+      if (data?.status === 'PAID') {
+        let pendingMeta = null
+        try {
+          const raw = localStorage.getItem(`${MIDTRANS_DEV_ORDER_PREFIX}${orderId}`)
+          if (raw) pendingMeta = JSON.parse(raw)
+        } catch {
+          pendingMeta = null
+        }
+        const planToApply = pendingMeta || data?.plan || null
+        if (planToApply && (!planToApply.tenantId || planToApply.tenantId === activeTenant.id)) {
+          await applyLocalLicenseUpgrade(activeTenant.id, planToApply, orderId)
+          try {
+            localStorage.removeItem(`${MIDTRANS_DEV_ORDER_PREFIX}${orderId}`)
+          } catch {
+            // ignore
+          }
+        } else {
+          await loadTenantLicense(activeTenant.id, profile)
+        }
+      }
+      return data
+    }
+
+    // shortcut: local sandbox already settled synchronously in startLicensePayment
     await loadTenantLicense(activeTenant.id, profile)
-    return { success: true, message: rpcRes?.message || 'Lisensi berhasil diaktifkan!' }
+    return { status: 'PAID', order_id: orderId, simulated: true }
   }
 
   return (
@@ -917,7 +1058,8 @@ export const AuthProvider = ({ children }) => {
       oauthError,
       clearOAuthError,
       loadTenantLicense,
-      activateLicenseKey,
+      startLicensePayment,
+      checkLicensePaymentStatus,
       refreshLicense: () => loadTenantLicense(activeTenant?.id, profile),
       switchTenant,
       refreshTenants,

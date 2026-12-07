@@ -300,8 +300,14 @@ const DatabaseManager = () => {
   }, [])
 
   // Fetch Table Data
-  const fetchTableData = async () => {
+  const fetchTableData = async (isCancelled = () => false) => {
     if (!selectedTable) return
+    if (selectedTable !== 'tenants' && !activeTenant?.id) {
+      setRows([])
+      setTotalCount(0)
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError('')
     try {
@@ -340,23 +346,30 @@ const DatabaseManager = () => {
       
       const { data, count, error: err } = await query
       if (err) throw err
+      if (isCancelled()) return
       
       setRows(data || [])
       setTotalCount(count || 0)
     } catch (err) {
       console.error('Error fetching table data:', err)
-      setError(`Gagal memuat data dari ${TABLES_METADATA[selectedTable].name}: ${err.message}`)
+      if (!isCancelled()) setError(`Gagal memuat data dari ${TABLES_METADATA[selectedTable].name}: ${err.message}`)
     } finally {
-      setLoading(false)
+      if (!isCancelled()) setLoading(false)
     }
   }
 
   useEffect(() => {
-    fetchTableData()
+    let cancelled = false
+    fetchTableData(() => cancelled)
+    return () => { cancelled = true }
   }, [selectedTable, selectedMonth, currentPage, sortColumn, sortAscending, activeTenant?.id])
 
   // Export Table Data to CSV bypassing pagination
   const handleExportCSV = async () => {
+    if (selectedTable !== 'tenants' && !activeTenant?.id) {
+      setError('Tenant aktif tidak ditemukan.')
+      return
+    }
     setLoading(true)
     setError('')
     setSuccess('')
@@ -483,6 +496,9 @@ const DatabaseManager = () => {
     setError('')
     setSuccess('')
     try {
+      if (selectedTable !== 'tenants' && !activeTenant?.id) {
+        throw new Error('Tenant aktif tidak ditemukan.')
+      }
       let delQ = supabase
         .from(selectedTable)
         .delete()
@@ -515,13 +531,18 @@ const DatabaseManager = () => {
     const submitData = {}
     
     meta.columns.forEach(col => {
-      if (col.readOnly && !isEditing) return
+      if (col.readOnly) return
       
       let val = formData[col.name]
       
       // Parse numbers
       if (col.type === 'number') {
-        val = val === '' ? null : parseFloat(val)
+        if (val === '' || val === null || val === undefined) {
+          val = null
+        } else {
+          const parsed = parseFloat(val)
+          val = Number.isNaN(parsed) ? null : parsed
+        }
       }
       
       // Convert boolean string select back to boolean
@@ -533,6 +554,9 @@ const DatabaseManager = () => {
     })
     
     try {
+      if (selectedTable !== 'tenants' && !activeTenant?.id) {
+        throw new Error('Tenant aktif tidak ditemukan.')
+      }
       if (isEditing) {
         let updateQuery = supabase.from(selectedTable).update(submitData)
         if (formData.id) {

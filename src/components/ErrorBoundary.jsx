@@ -26,7 +26,7 @@ class ErrorBoundary extends React.Component {
             <div>
               <h3 className="text-base font-bold text-foreground">Terjadi Kendala Memuat Tampilan</h3>
               <p className="text-xs text-muted mt-1">
-                {this.state.error?.message || 'Gagal merender komponen halaman.'}
+                {(import.meta.env.DEV && this.state.error?.message) || 'Gagal merender komponen halaman. Silakan coba lagi atau muat ulang.'}
               </p>
             </div>
             <button

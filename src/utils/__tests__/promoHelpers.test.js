@@ -20,10 +20,10 @@ describe('Promo & ROI Helpers Test Suite', () => {
       expect(result.totalMonthlySavings).toBe(4000000)
       // Annual = 4.000.000 * 12 = 48.000.000
       expect(result.totalAnnualSavings).toBe(48000000)
-      // Net benefit against Pro plan (399.000) = 4.000.000 - 399.000 = 3.601.000
-      expect(result.netMonthlyBenefit).toBe(3601000)
-      // Multiplier = 4.000.000 / 399.000 = ~10.0x
-      expect(result.roiMultiplier).toBe(10)
+      // Net benefit against Pro plan Skema B2 (199.000) = 4.000.000 - 199.000 = 3.801.000
+      expect(result.netMonthlyBenefit).toBe(3801000)
+      // Multiplier = 4.000.000 / 199.000 = 20.1x
+      expect(result.roiMultiplier).toBe(20.1)
     })
 
     it('handles zero or negative inputs gracefully without crashing', () => {
@@ -55,9 +55,13 @@ describe('Promo & ROI Helpers Test Suite', () => {
     it('provides all 3 core tiers with discount on annual cycle', () => {
       expect(PRICING_TIERS.starter).toBeDefined()
       expect(PRICING_TIERS.pro).toBeDefined()
+      expect(PRICING_TIERS.enterprise).toBeDefined()
       expect(PRICING_TIERS.ultimate).toBeDefined()
 
-      // Verify annual monthly price is less than regular monthly price
+      // Verify Skema B2 prices and annual monthly discount
+      expect(PRICING_TIERS.starter.monthlyPrice).toBe(79000)
+      expect(PRICING_TIERS.pro.monthlyPrice).toBe(199000)
+      expect(PRICING_TIERS.enterprise.monthlyPrice).toBe(399000)
       expect(PRICING_TIERS.starter.annualMonthlyPrice).toBeLessThan(PRICING_TIERS.starter.monthlyPrice)
       expect(PRICING_TIERS.pro.annualMonthlyPrice).toBeLessThan(PRICING_TIERS.pro.monthlyPrice)
       expect(PRICING_TIERS.ultimate.annualMonthlyPrice).toBeLessThan(PRICING_TIERS.ultimate.monthlyPrice)

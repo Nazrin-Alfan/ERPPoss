@@ -6,6 +6,7 @@
 
 import { DEFAULT_TENANT_ID, DEFAULT_BRANCH_ID } from '../constants/erpConfig.js'
 import { resolveAccountForPaymentMethod } from '../constants/transactionConstants.js'
+import { resolveCarwashWage } from '../utils/carwashHelpers.js'
 
 /**
  * Calculates Moving Average Cost (MAC) upon receiving new stock
@@ -72,7 +73,7 @@ export class GeneralLedgerService {
 
     const stokTable = this.store.getTable('stok_barang')
     const item = stokTable.find(
-      (i) => (i.id_barang === itemId || i.id === itemId || i.id_bahan_baku === itemId) && (i.tenant_id === tenant_id || !i.tenant_id)
+      (i) => (i.id_barang === itemId || i.id === itemId || i.id_bahan_baku === itemId) && (i.tenant_id === tenant_id || (!i.tenant_id && tenant_id === DEFAULT_TENANT_ID))
     )
 
     if (!item) {
@@ -436,8 +437,11 @@ export class GeneralLedgerService {
     let backfilledCount = 0
     const branchId = DEFAULT_BRANCH_ID
 
-    // 1. Struk & Cafe Transactions (Recent 200)
-    const strukList = (this.store.getTable('struk') || []).filter((s) => s.status_bayar !== 'Batal').slice(-200)
+    // 1. Struk & Cafe Transactions (Recent 200 for this tenant, paid only)
+    const strukList = (this.store.getTable('struk') || [])
+      .filter((s) => s.tenant_id === tenant_id && !['Batal', 'Pending'].includes(s.status_bayar))
+      .slice(-200)
+    const strukIdsWithCarwash = new Set(strukList.map((s) => s.id_struk).filter(Boolean))
     strukList.forEach((s) => {
       const amount = parseFloat(s.total_tagihan) || 0
       if (amount > 0) {
@@ -458,26 +462,30 @@ export class GeneralLedgerService {
       }
     })
 
-    // 2. Carwash Transactions (Recent 200)
-    const carwashList = (this.store.getTable('carwash') || []).filter((c) => c.status === 'Selesai' || c.status === 'Sedang Dicuci').slice(-200)
+    // 2. Carwash Transactions (Recent 200 for this tenant, settled only; skip revenue already on struk)
+    const carwashList = (this.store.getTable('carwash') || [])
+      .filter((c) => c.tenant_id === tenant_id && c.status === 'Selesai')
+      .slice(-200)
     carwashList.forEach((c) => {
       const price = parseFloat(c.harga) || 0
-      const commission = (parseFloat(c.komisi_1) || 0) + (parseFloat(c.komisi_2) || 0)
+      const commission = resolveCarwashWage(c)
       if (price > 0) {
-        // Revenue posting
-        this.store.postJournalEntry({
-          tenant_id,
-          branch_id: branchId,
-          date: c.tanggal,
-          memo: `[Historical] Jasa Cuci Mobil: ${c.plat || ''} (${c.ukuran || ''})`,
-          source_type: 'carwash',
-          source_id: c.id_carwash || c.id,
-          lines: [
-            { account_id: 'acc_1001', debit: price, credit: 0, memo: 'Penerimaan Kas Carwash' },
-            { account_id: 'acc_4002', debit: 0, credit: price, memo: 'Pendapatan Jasa Carwash' },
-          ],
-        }, false)
-        backfilledCount++
+        if (!c.id_struk || !strukIdsWithCarwash.has(c.id_struk)) {
+          // Revenue posting for standalone carwash rows not covered by struk
+          this.store.postJournalEntry({
+            tenant_id,
+            branch_id: branchId,
+            date: c.tanggal,
+            memo: `[Historical] Jasa Cuci Mobil: ${c.plat || ''} (${c.ukuran || ''})`,
+            source_type: 'carwash',
+            source_id: c.id_carwash || c.id,
+            lines: [
+              { account_id: 'acc_1001', debit: price, credit: 0, memo: 'Penerimaan Kas Carwash' },
+              { account_id: 'acc_4002', debit: 0, credit: price, memo: 'Pendapatan Jasa Carwash' },
+            ],
+          }, false)
+          backfilledCount++
+        }
 
         // Commission posting
         if (commission > 0) {
@@ -498,8 +506,10 @@ export class GeneralLedgerService {
       }
     })
 
-    // 3. Pengeluaran Transactions (Recent 100)
-    const pengeluaranList = (this.store.getTable('pengeluaran') || []).slice(-100)
+    // 3. Pengeluaran Transactions (Recent 100 for this tenant)
+    const pengeluaranList = (this.store.getTable('pengeluaran') || [])
+      .filter((p) => p.tenant_id === tenant_id)
+      .slice(-100)
     pengeluaranList.forEach((p) => {
       const nom = parseFloat(p.nominal) || 0
       if (nom > 0) {
@@ -731,7 +741,7 @@ export class GeneralLedgerService {
     if (targetSourceType && targetSourceId) {
       if (targetSourceType === 'pengeluaran') {
         const expTable = this.store.getTable('pengeluaran')
-        const exp = expTable.find((p) => p.id_pengeluaran === targetSourceId && p.tenant_id === tenant_id) || expTable.find((p) => p.id_pengeluaran === targetSourceId)
+        const exp = expTable.find((p) => p.id_pengeluaran === targetSourceId && p.tenant_id === tenant_id)
         if (exp) {
           if (resolvedDate) exp.tanggal = resolvedDate
           if (resolvedMemo) exp.nama_pengeluaran = resolvedMemo
@@ -741,7 +751,7 @@ export class GeneralLedgerService {
 
       // Update cashflow jika cocok
       const cfTable = this.store.getTable('cashflow')
-      const cf = cfTable.find((c) => (c.id_sumber === targetSourceId || c.id_cashflow === targetSourceId) && c.tenant_id === tenant_id) || cfTable.find((c) => c.id_sumber === targetSourceId || c.id_cashflow === targetSourceId)
+      const cf = cfTable.find((c) => (c.id_sumber === targetSourceId || c.id_cashflow === targetSourceId) && c.tenant_id === tenant_id)
       if (cf) {
         if (resolvedDate) cf.tanggal = resolvedDate
         if (resolvedMemo) cf.keterangan_transaksi = resolvedMemo
