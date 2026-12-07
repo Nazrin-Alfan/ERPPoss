@@ -81,9 +81,26 @@ export default function Founder() {
     businessType: 'HYBRID'
   })
 
-  // Modal State: Perpanjang Lisensi
+  // Modal State: Atur Paket & Perpanjang Lisensi
   const [renewingTenant, setRenewingTenant] = useState(null)
-  const [renewalMonths, setRenewalMonths] = useState(12)
+  const [renewalPlan, setRenewalPlan] = useState('pro')
+  const [renewalMonths, setRenewalMonths] = useState(0)
+  const [renewalNotes, setRenewalNotes] = useState('')
+  const [isSubmittingRenewal, setIsSubmittingRenewal] = useState(false)
+
+  const openLicenseModal = (tenant) => {
+    const rawPlan = String(tenant?.plan || 'pro').toLowerCase().trim()
+    let normalizedPlan = 'pro'
+    if (rawPlan.includes('enterprise') || rawPlan === 'ultimate') {
+      normalizedPlan = 'enterprise'
+    } else if (rawPlan.includes('starter') || rawPlan.includes('basic')) {
+      normalizedPlan = 'starter'
+    }
+    setRenewingTenant(tenant)
+    setRenewalPlan(normalizedPlan)
+    setRenewalMonths(0)
+    setRenewalNotes('')
+  }
 
   // Modal State: Arsipkan Tenant (Soft Delete)
   const [tenantToArchive, setTenantToArchive] = useState(null)
@@ -216,39 +233,78 @@ export default function Founder() {
     }
   }
 
-  // Aksi Perpanjangan Lisensi
+  // Aksi Ubah Paket & Perpanjangan Lisensi
   const handleConfirmRenewal = async () => {
-    if (!renewingTenant) return
-    const updated = generateLicenseRenewalPayload(renewingTenant, renewalMonths)
+    if (!renewingTenant || isSubmittingRenewal) return
+    setIsSubmittingRenewal(true)
+    const monthsToAdd = Number(renewalMonths) || 0
 
     try {
-      const { error: tErr } = await supabase
-        .from('tenants')
-        .update({
-          status: 'active',
-          updated_at: updated.updated_at
+      if (isCloudBackend && typeof supabase.rpc === 'function') {
+        const { data, error } = await supabase.rpc('fn_founder_update_tenant_license', {
+          p_tenant_id: renewingTenant.id,
+          p_plan: renewalPlan,
+          p_add_months: monthsToAdd,
+          p_notes: renewalNotes.trim() || null
         })
-        .eq('id', renewingTenant.id)
-      if (tErr) throw tErr
+        if (error) throw error
 
-      const { error: lErr } = await supabase
-        .from('tenant_licenses')
-        .update({
-          status: 'ACTIVE',
-          license_key: updated.serial_key,
-          valid_until: updated.license_expires_at,
-          expires_at: updated.license_expires_at,
-          updated_at: updated.updated_at
-        })
-        .eq('tenant_id', renewingTenant.id)
-      if (lErr) throw lErr
+        const res = data || {}
+        setTenants(prev =>
+          prev.map(t =>
+            t.id === renewingTenant.id
+              ? {
+                  ...t,
+                  plan: res.plan || renewalPlan,
+                  status: 'active',
+                  is_active: true,
+                  subscription_status: 'ACTIVE',
+                  license_expires_at: res.valid_until || res.expires_at || t.license_expires_at,
+                  serial_key: res.license_key || t.serial_key,
+                  updated_at: new Date().toISOString()
+                }
+              : t
+          )
+        )
+      } else {
+        const updated = generateLicenseRenewalPayload(renewingTenant, monthsToAdd, renewalPlan)
 
-      setTenants(prev => prev.map(t => t.id === renewingTenant.id ? { ...updated, status: 'active' } : t))
-      showNotification(`🎉 Lisensi "${renewingTenant.nama}" berhasil diperpanjang +${renewalMonths} bulan!`)
+        const { error: tErr } = await supabase
+          .from('tenants')
+          .update({
+            plan: updated.plan,
+            status: 'active',
+            updated_at: updated.updated_at
+          })
+          .eq('id', renewingTenant.id)
+        if (tErr) throw tErr
+
+        const { error: lErr } = await supabase
+          .from('tenant_licenses')
+          .update({
+            plan: updated.plan,
+            tier: updated.plan,
+            status: 'ACTIVE',
+            license_key: updated.serial_key,
+            valid_until: updated.license_expires_at,
+            expires_at: updated.license_expires_at,
+            updated_at: updated.updated_at
+          })
+          .eq('tenant_id', renewingTenant.id)
+        if (lErr) throw lErr
+
+        setTenants(prev => prev.map(t => (t.id === renewingTenant.id ? { ...updated, status: 'active' } : t)))
+      }
+
+      const planLabel = renewalPlan.toUpperCase()
+      const durationLabel = monthsToAdd > 0 ? ` +${monthsToAdd} bulan` : ''
+      showNotification(`✅ Lisensi "${renewingTenant.nama}" diperbarui ke paket ${planLabel}${durationLabel}!`)
       setRenewingTenant(null)
     } catch (err) {
-      console.error('Gagal memperpanjang lisensi:', err)
-      showNotification('Gagal memperpanjang lisensi: ' + (err.message || ''))
+      console.error('Gagal memperbarui lisensi:', err)
+      showNotification('Gagal memperbarui lisensi: ' + (err.message || ''))
+    } finally {
+      setIsSubmittingRenewal(false)
     }
   }
 
@@ -798,14 +854,14 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
                             </button>
                           ) : (
                             <>
-                              {/* Tombol Perpanjang */}
+                              {/* Tombol Atur Paket & Perpanjang Lisensi */}
                               <button
                                 type="button"
-                                onClick={() => setRenewingTenant(t)}
+                                onClick={() => openLicenseModal(t)}
                                 className="px-2 py-1 rounded-lg bg-subsurface hover:bg-primary-soft text-muted hover:text-primary text-[10px] font-bold border border-border transition-all cursor-pointer"
-                                title="Perpanjang masa aktif lisensi"
+                                title="Atur paket & perpanjang lisensi"
                               >
-                                Perpanjang
+                                Atur Lisensi
                               </button>
 
                               {/* Kill-Switch Pembekuan Akun */}
@@ -1234,16 +1290,17 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
         </div>
       )}
 
-      {/* Modal Perpanjang Lisensi */}
+      {/* Modal Atur Paket & Lisensi */}
       {renewingTenant && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[var(--overlay-backdrop)] animate-fade-in overflow-y-auto">
           <div className="w-full max-w-sm bg-surface border border-primary/30 rounded-3xl p-6 shadow-2xl relative max-h-[92dvh] overflow-y-auto my-auto overscroll-contain">
             <div className="flex items-center justify-between pb-3 border-b border-border mb-4">
               <div className="flex items-center gap-2">
                 <Key size={18} className="text-warning" />
-                <h3 className="font-bold text-foreground text-base">Perpanjang Lisensi</h3>
+                <h3 className="font-bold text-foreground text-base">Atur Paket &amp; Lisensi</h3>
               </div>
               <button
+                type="button"
                 onClick={() => setRenewingTenant(null)}
                 className="text-muted hover:text-foreground cursor-pointer"
               >
@@ -1252,37 +1309,67 @@ Jika butuh panduan awal atau ada pertanyaan teknis, silakan hubungi kami via cha
             </div>
 
             <p className="text-xs text-muted mb-3">
-              Perpanjang masa aktif untuk tenant: <strong className="text-foreground">{renewingTenant.nama}</strong>
+              Kelola paket dan masa aktif untuk tenant: <strong className="text-foreground">{renewingTenant.nama}</strong>
             </p>
 
-            <div className="mb-4">
-              <label className="block text-xs font-semibold text-muted mb-1">Pilih Durasi Tambahan:</label>
-              <select
-                value={renewalMonths}
-                onChange={(e) => setRenewalMonths(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-xl bg-surface border border-border text-xs text-foreground focus:outline-none focus:border-ring cursor-pointer"
-              >
-                <option value={12}>+12 Bulan (1 Tahun)</option>
-                <option value={24}>+24 Bulan (2 Tahun)</option>
-                <option value={6}>+6 Bulan</option>
-                <option value={3}>+3 Bulan</option>
-              </select>
+            <div className="space-y-3 mb-5">
+              <div>
+                <label className="block text-xs font-semibold text-muted mb-1">Paket Lisensi:</label>
+                <select
+                  value={renewalPlan}
+                  onChange={(e) => setRenewalPlan(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-surface border border-border text-xs text-foreground focus:outline-none focus:border-ring cursor-pointer"
+                >
+                  <option value="starter">Starter — 1 Cabang, 3 User</option>
+                  <option value="pro">Pro — 1 Cabang, 15 User, ERP &amp; GL</option>
+                  <option value="enterprise">Enterprise — Multi-Cabang, 50 User, API Gateway</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-muted mb-1">Durasi Tambahan:</label>
+                <select
+                  value={renewalMonths}
+                  onChange={(e) => setRenewalMonths(Number(e.target.value))}
+                  className="w-full px-3 py-2 rounded-xl bg-surface border border-border text-xs text-foreground focus:outline-none focus:border-ring cursor-pointer"
+                >
+                  <option value={0}>Ubah Paket Saja (Pertahankan Masa Aktif)</option>
+                  <option value={3}>+3 Bulan</option>
+                  <option value={6}>+6 Bulan</option>
+                  <option value={12}>+12 Bulan (1 Tahun)</option>
+                  <option value={24}>+24 Bulan (2 Tahun)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-muted mb-1">Catatan Audit (Opsional):</label>
+                <input
+                  type="text"
+                  value={renewalNotes}
+                  onChange={(e) => setRenewalNotes(e.target.value)}
+                  placeholder="Mis. Transfer manual / upgrade Enterprise"
+                  maxLength={160}
+                  className="w-full px-3 py-2 rounded-xl bg-surface border border-border text-xs text-foreground placeholder:text-muted-dark focus:outline-none focus:border-ring"
+                />
+              </div>
             </div>
 
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setRenewingTenant(null)}
-                className="px-4 py-2 rounded-xl bg-subsurface text-muted font-bold text-xs hover:bg-surface-hover cursor-pointer"
+                disabled={isSubmittingRenewal}
+                className="px-4 py-2 rounded-xl bg-subsurface text-muted font-bold text-xs hover:bg-surface-hover cursor-pointer disabled:opacity-50"
               >
                 Batal
               </button>
               <button
                 type="button"
                 onClick={handleConfirmRenewal}
-                className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground font-bold text-xs cursor-pointer shadow-lg"
+                disabled={isSubmittingRenewal}
+                className="px-5 py-2 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground font-bold text-xs cursor-pointer shadow-lg disabled:opacity-50"
               >
-                Konfirmasi Perpanjang
+                {isSubmittingRenewal ? 'Menyimpan...' : 'Simpan Perubahan Lisensi'}
               </button>
             </div>
           </div>

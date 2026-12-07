@@ -72,21 +72,35 @@ export function toggleTenantSubscriptionStatus(tenant, makeActive = true) {
 }
 
 /**
- * Memperpanjang masa aktif lisensi tenant
+ * Memperpanjang masa aktif dan/atau mengubah paket lisensi tenant
  */
-export function generateLicenseRenewalPayload(tenant, addMonths = 12) {
+export function generateLicenseRenewalPayload(tenant, addMonths = 12, targetPlan = null) {
   if (!tenant) return null
 
-  const currentExpiry = tenant.license_expires_at ? new Date(tenant.license_expires_at) : new Date()
-  const baseDate = currentExpiry.getTime() > Date.now() ? currentExpiry : new Date()
+  const months = Math.max(0, Number(addMonths) || 0)
+  const resolvedPlan = String(targetPlan || tenant.plan || 'pro').toLowerCase()
+  const parsedExpiry = tenant.license_expires_at ? new Date(tenant.license_expires_at) : null
+  const hasValidExpiry = parsedExpiry && !Number.isNaN(parsedExpiry.getTime())
 
-  const newExpiry = new Date(baseDate)
-  newExpiry.setMonth(newExpiry.getMonth() + Number(addMonths))
+  let newExpiry
+  if (months > 0) {
+    const baseDate = hasValidExpiry && parsedExpiry.getTime() > Date.now() ? parsedExpiry : new Date()
+    newExpiry = new Date(baseDate)
+    newExpiry.setMonth(newExpiry.getMonth() + months)
+  } else if (hasValidExpiry) {
+    newExpiry = parsedExpiry
+  } else {
+    newExpiry = new Date()
+    newExpiry.setDate(newExpiry.getDate() + 30)
+  }
 
-  const newSerialKey = generateSerialLicenseKey(tenant.plan || 'PRO_ANNUAL', Math.ceil(addMonths / 12))
+  const newSerialKey = !tenant.serial_key || months > 0
+    ? generateSerialLicenseKey(resolvedPlan.toUpperCase(), Math.max(1, Math.ceil(months / 12)))
+    : tenant.serial_key
 
   return {
     ...tenant,
+    plan: resolvedPlan,
     license_expires_at: newExpiry.toISOString(),
     subscription_status: 'ACTIVE',
     is_active: true,
