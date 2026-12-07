@@ -418,3 +418,9 @@ verify_jwt = false
 
 [functions.midtrans-license-webhook]
 verify_jwt = false
+
+[functions.tenant-api]
+verify_jwt = false
+
+[functions.bank-email-sync]
+verify_jwt = false

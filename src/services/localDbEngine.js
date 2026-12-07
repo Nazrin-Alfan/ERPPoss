@@ -13,6 +13,7 @@ import { resolveAccountForPaymentMethod } from '../constants/transactionConstant
 import { normalizeEmailIdentity } from './mandiriEmailParser.js'
 import { DEMO_MOCK_SEED_VERSION, applyDevMockSeedData } from './demoMockSeed.js'
 import { ROLES, hasPermission, sanitizeRoleOverrides } from '../constants/roles.js'
+import { TIER_FEATURE_MATRIX } from '../utils/licenseHelpers.js'
 
 const isBrowserDevSandbox = () =>
   Boolean(typeof window !== 'undefined' && import.meta.env?.DEV && import.meta.env?.MODE !== 'test')
@@ -292,6 +293,7 @@ export const INITIAL_SEED_DATA = {
       expires_at: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString(),
       max_branches: 3,
       max_devices: 10,
+      features: { ...TIER_FEATURE_MATRIX.enterprise },
       notes: 'Lisensi Resmi B2B RelayPOS - Paket Tahunan',
       created_at: new Date().toISOString()
     }

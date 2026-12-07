@@ -1,0 +1,84 @@
+name: Off-Site Encrypted PostgreSQL Backup
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 02:00 WIB setiap hari
+  workflow_dispatch:
+
+jobs:
+  encrypted-pg-backup:
+    name: Daily Encrypted pg_dump (PG17)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Validate Required Backup Secrets
+        env:
+          SUPABASE_BACKUP_DB_URL: ${{ secrets.SUPABASE_BACKUP_DB_URL }}
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          if [ -z "$SUPABASE_BACKUP_DB_URL" ] || [ -z "$BACKUP_ENCRYPTION_PASSPHRASE" ]; then
+            echo "ERROR: SUPABASE_BACKUP_DB_URL dan BACKUP_ENCRYPTION_PASSPHRASE wajib dikonfigurasi di GitHub Secrets." >&2
+            exit 1
+          fi
+
+      - name: Dump Supabase PostgreSQL 17 & Verify Archive
+        env:
+          SUPABASE_BACKUP_DB_URL: ${{ secrets.SUPABASE_BACKUP_DB_URL }}
+        run: |
+          mkdir -p backups
+          TS="$(date -u +%Y%m%d_%H%M%SZ)"
+          echo "BACKUP_TS=$TS" >> "$GITHUB_ENV"
+          docker run --rm \
+            -e SUPABASE_BACKUP_DB_URL \
+            -v "$PWD/backups:/backups" \
+            postgres:17-alpine \
+            sh -c '
+              set -euo pipefail
+              pg_dump "$SUPABASE_BACKUP_DB_URL" \
+                --format=custom \
+                --no-owner \
+                --no-privileges \
+                --schema=public \
+                --schema=auth \
+                -f "/backups/relaypos_'"$TS"'.dump"
+              pg_restore --list "/backups/relaypos_'"$TS"'.dump" | head -n 20
+            '
+          test -s "backups/relaypos_${TS}.dump"
+
+      - name: Encrypt Dump (AES-256-CBC PBKDF2) & Checksum
+        env:
+          BACKUP_ENCRYPTION_PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+        run: |
+          DUMP_FILE="backups/relaypos_${BACKUP_TS}.dump"
+          ENC_FILE="${DUMP_FILE}.enc"
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
+            -in "$DUMP_FILE" -out "$ENC_FILE" -pass env:BACKUP_ENCRYPTION_PASSPHRASE
+          sha256sum "$ENC_FILE" > "${ENC_FILE}.sha256"
+          rm -f "$DUMP_FILE"
+
+      - name: Upload Encrypted Backup Artifact (30-Day Retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: relaypos-pg-backup-${{ env.BACKUP_TS }}
+          path: |
+            backups/relaypos_*.dump.enc
+            backups/relaypos_*.dump.enc.sha256
+          retention-days: 30
+
+      - name: Upload to Cloudflare R2 / S3 (If Configured)
+        if: ${{ vars.BACKUP_S3_BUCKET != '' || secrets.BACKUP_S3_BUCKET != '' }}
+        env:
+          BUCKET: ${{ secrets.BACKUP_S3_BUCKET }}
+          ENDPOINT: ${{ secrets.BACKUP_S3_ENDPOINT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -n "$BUCKET" ]; then
+            aws s3 cp "backups/relaypos_${BACKUP_TS}.dump.enc" "s3://${BUCKET}/relaypos/relaypos_${BACKUP_TS}.dump.enc" \
+              ${ENDPOINT:+--endpoint-url "$ENDPOINT"}
+            aws s3 cp "backups/relaypos_${BACKUP_TS}.dump.enc.sha256" "s3://${BUCKET}/relaypos/relaypos_${BACKUP_TS}.dump.enc.sha256" \
+              ${ENDPOINT:+--endpoint-url "$ENDPOINT"}
+          fi

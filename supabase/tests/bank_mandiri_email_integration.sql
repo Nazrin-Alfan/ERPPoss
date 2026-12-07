@@ -53,13 +53,13 @@ DECLARE
 BEGIN
     INSERT INTO public.tenants (id, nama, slug, plan, status)
     VALUES
-        (v_t1, 'Tenant Mandiri Uji A', 'tenant-mandiri-uji-a', 'pro', 'active'),
+        (v_t1, 'Tenant Mandiri Uji A', 'tenant-mandiri-uji-a', 'enterprise', 'active'),
         (v_t2, 'Tenant Mandiri Uji B', 'tenant-mandiri-uji-b', 'pro', 'active');
 
     INSERT INTO public.tenant_licenses (tenant_id, license_key, plan, tier, status, max_branches, max_users, features, valid_until, expires_at)
     VALUES
-        (v_t1, 'MEI-KEY-T1', 'pro', 'PRO', 'ACTIVE', 10, 50, '{}'::jsonb, NOW() + INTERVAL '365 days', NOW() + INTERVAL '365 days'),
-        (v_t2, 'MEI-KEY-T2', 'pro', 'PRO', 'ACTIVE', 10, 50, '{}'::jsonb, NOW() + INTERVAL '365 days', NOW() + INTERVAL '365 days');
+        (v_t1, 'MEI-KEY-T1', 'enterprise', 'enterprise', 'ACTIVE', 10, 50, '{"bank_email_sync":true}'::jsonb, NOW() + INTERVAL '365 days', NOW() + INTERVAL '365 days'),
+        (v_t2, 'MEI-KEY-T2', 'pro', 'pro', 'ACTIVE', 10, 50, '{"bank_email_sync":false}'::jsonb, NOW() + INTERVAL '365 days', NOW() + INTERVAL '365 days');
 
     INSERT INTO public.branches (id, tenant_id, nama, kode, is_active)
     VALUES
@@ -218,5 +218,12 @@ RESET ROLE;
 SELECT check_id, description, CASE WHEN passed THEN 'PASS' ELSE 'FAIL' END AS status, detail
 FROM pg_temp.mei_results
 ORDER BY check_id;
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_temp.mei_results WHERE passed IS NOT TRUE) THEN
+        RAISE EXCEPTION 'BANK_MANDIRI_HARNESS_FAILED';
+    END IF;
+END $$;
 
 ROLLBACK;

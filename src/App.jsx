@@ -8,9 +8,10 @@ import ExecutiveLayout from './components/layout/ExecutiveLayout'
 import FounderLayout from './components/layout/FounderLayout'
 import LicenseExpiredLockout from './components/auth/LicenseExpiredLockout'
 import ActivateLicenseModal from './components/auth/ActivateLicenseModal'
+import FeatureUpgradeGate from './components/common/FeatureUpgradeGate'
 import { ShieldAlert } from 'lucide-react'
 import { BUSINESS_TYPES, getTenantFeatures } from './utils/businessCapabilities'
-import { parseMidtransReturnOrderId } from './utils/licenseHelpers'
+import { parseMidtransReturnOrderId, hasLicenseFeature } from './utils/licenseHelpers'
 import { ROLES, ROLE_PERMISSIONS, getRoleLandingRoute, hasAnyPermission } from './constants/roles'
 import { api } from './services/apiAdapter'
 
@@ -55,8 +56,8 @@ const PageLoader = () => (
 )
 
 // Komponen Proteksi Rute berdasarkan Login, Peran, Lisensi Tenant & Kapabilitas Fitur
-const ProtectedRoute = ({ children, allowedRoles = null, requiredPermission = null, ownerOnly = false, requiredFeature = null, allowedBusinessTypes = null }) => {
-  const { user, profile, activeTenant, loading, licenseStatus, userTenants } = useAuth()
+const ProtectedRoute = ({ children, allowedRoles = null, requiredPermission = null, ownerOnly = false, requiredFeature = null, requiredLicenseFeature = null, allowedBusinessTypes = null }) => {
+  const { user, profile, activeTenant, loading, licenseStatus, tenantLicense, userTenants } = useAuth()
 
   if (loading) {
     return (
@@ -77,11 +78,13 @@ const ProtectedRoute = ({ children, allowedRoles = null, requiredPermission = nu
   const roleOverrides = activeTenant?.role_overrides || null
   const isSuperAdmin = role === ROLES.SUPER_ADMIN || profile?.is_super_admin
   const features = getTenantFeatures(activeTenant?.business_type)
+  const canViewConsolidation = hasLicenseFeature(tenantLicense, 'multi_branch', { isSuperAdmin, activeTenant })
   const defaultLanding = getRoleLandingRoute(role, {
     tenantCount: userTenants?.length || 1,
     hasQueue: Boolean(features.hasQueue),
     roleOverrides,
-    enableFounderConsole: ENABLE_FOUNDER_CONSOLE
+    enableFounderConsole: ENABLE_FOUNDER_CONSOLE,
+    canViewConsolidation
   })
 
   // GLOBAL LICENSE GUARD / PAYWALL LOCKOUT
@@ -119,12 +122,16 @@ const ProtectedRoute = ({ children, allowedRoles = null, requiredPermission = nu
     }
   }
 
+  if (requiredLicenseFeature && !hasLicenseFeature(tenantLicense, requiredLicenseFeature, { isSuperAdmin, activeTenant })) {
+    return <FeatureUpgradeGate featureKey={requiredLicenseFeature} />
+  }
+
   return children
 }
 
 // Komponen Smart Landing Dispatcher di Rute Root (/)
 const RootDispatcher = () => {
-  const { user, profile, loading, userTenants, activeTenant } = useAuth()
+  const { user, profile, loading, userTenants, activeTenant, tenantLicense } = useAuth()
 
   if (loading) {
     return (
@@ -140,12 +147,14 @@ const RootDispatcher = () => {
   }
 
   const role = profile?.role || (!api.isCloud ? user?.role : null) || ROLES.KASIR
+  const isSuperAdmin = role === ROLES.SUPER_ADMIN || profile?.is_super_admin
   const features = getTenantFeatures(activeTenant?.business_type)
   const landingRoute = getRoleLandingRoute(role, {
     tenantCount: userTenants?.length || 1,
     hasQueue: Boolean(features.hasQueue),
     roleOverrides: activeTenant?.role_overrides || null,
-    enableFounderConsole: ENABLE_FOUNDER_CONSOLE
+    enableFounderConsole: ENABLE_FOUNDER_CONSOLE,
+    canViewConsolidation: hasLicenseFeature(tenantLicense, 'multi_branch', { isSuperAdmin, activeTenant })
   })
 
   return <Navigate to={landingRoute} replace />
@@ -340,7 +349,7 @@ export const AppContent = () => {
               <Route
                 path="/ai-studio"
                 element={
-                  <ProtectedRoute requiredPermission="CAN_VIEW_EXECUTIVE_DASHBOARD">
+                  <ProtectedRoute requiredPermission="CAN_VIEW_EXECUTIVE_DASHBOARD" requiredLicenseFeature="ai_studio">
                     <AIStudio />
                   </ProtectedRoute>
                 }
@@ -350,7 +359,7 @@ export const AppContent = () => {
               <Route 
                 path="/konsolidasi" 
                 element={
-                  <ProtectedRoute requiredPermission="CAN_VIEW_CONSOLIDATION">
+                  <ProtectedRoute requiredPermission="CAN_VIEW_CONSOLIDATION" requiredLicenseFeature="multi_branch">
                     <ExecutiveLayout>
                       <Konsolidasi />
                     </ExecutiveLayout>
@@ -392,7 +401,7 @@ export const AppContent = () => {
               <Route 
                 path="/reports" 
                 element={
-                  <ProtectedRoute requiredPermission="CAN_VIEW_REPORTS">
+                  <ProtectedRoute requiredPermission="CAN_VIEW_REPORTS" requiredLicenseFeature="accounting_emkm">
                     <Reports />
                   </ProtectedRoute>
                 } 
@@ -402,7 +411,7 @@ export const AppContent = () => {
               <Route 
                 path="/crm" 
                 element={
-                  <ProtectedRoute requiredPermission="CAN_ACCESS_CRM" requiredFeature="hasCRM">
+                  <ProtectedRoute requiredPermission="CAN_ACCESS_CRM" requiredFeature="hasCRM" requiredLicenseFeature="crm">
                     <CRM />
                   </ProtectedRoute>
                 } 

@@ -5,6 +5,7 @@ import {
   buildOrderReceiptData,
   buildPaymentReceiptData,
   generateWhatsAppReceiptMessage,
+  generateCarwashReadyWhatsAppMessage,
   parseWhatsAppInlineFormatting,
   calculateSettlementWithSurcharge,
   DEFAULT_RECEIPT_CONFIG,
@@ -232,5 +233,33 @@ describe('Receipt Generator & Thermal Printing Helpers', () => {
     expect(tokens).toContainEqual({ type: 'mono', text: 'ORD-123' })
     expect(tokens.some((t) => t.type === 'text' && t.text.includes('https://example.com/a_b_c'))).toBe(true)
     expect(tokens.some((t) => t.type === 'italic' && t.text === 'b')).toBe(false)
+  })
+
+  it('10. should generate configurable carwash ready WA notification without hardcoded RelayPOS outlet name', () => {
+    const queueItem = {
+      noTelepon: '0812-3456-7890',
+      model: 'Honda Civic',
+      platNomor: 'B 1234 ABC',
+      paket: 'Cuci Salju + Wax',
+      strukId: 'STR-001',
+      tanggal: '2026-12-07'
+    }
+
+    // Fallback ke nama tenant jika storeName masih default
+    const fallbackRes = generateCarwashReadyWhatsAppMessage(queueItem, null, 'Kinclong Auto Wash')
+    expect(fallbackRes.phone).toBe('6281234567890')
+    expect(fallbackRes.message).toContain('Pelanggan *Kinclong Auto Wash*')
+    expect(fallbackRes.message).toContain('*SIAP DIAMBIL* di *Kinclong Auto Wash*')
+    expect(fallbackRes.message).toContain('*Honda Civic (B 1234 ABC)*')
+    expect(fallbackRes.message).toContain('Layanan: Cuci Salju + Wax')
+    expect(fallbackRes.url).toContain('https://wa.me/6281234567890?text=')
+
+    // Custom template dari receipt_config tenant
+    const customRes = generateCarwashReadyWhatsAppMessage(queueItem, {
+      storeName: 'Jaya Gloss',
+      waCarwashReadyTemplate: 'Halo dari {nama_toko}! Mobil {model} ({plat}) paket {paket} sudah siap diambil.'
+    })
+    expect(customRes.message).toContain('Halo dari Jaya Gloss! Mobil Honda Civic (B 1234 ABC) paket Cuci Salju + Wax sudah siap diambil.')
+    expect(customRes.message).toContain('Powered by RelayPOS • Cloud Enterprise System')
   })
 })

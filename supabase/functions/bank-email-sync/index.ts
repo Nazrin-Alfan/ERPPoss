@@ -37,6 +37,14 @@ Deno.serve(async (req: Request) => {
     }
     const supabase = createClient(supabaseUrl, serviceRoleKey)
 
+    const webhookSecret = (req.headers.get('x-erpposs-webhook-secret') || '').trim()
+    if (!webhookSecret) {
+      return new Response(
+        JSON.stringify({ error: 'UNAUTHORIZED: Header x-erpposs-webhook-secret wajib disertakan.' }),
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      )
+    }
+
     const body = await req.json()
     const {
       connection_id,
@@ -52,14 +60,6 @@ Deno.serve(async (req: Request) => {
       return new Response(
         JSON.stringify({ error: 'connection_id, provider_message_id, dan payload wajib diisi.' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
-    }
-
-    const webhookSecret = (req.headers.get('x-erpposs-webhook-secret') || '').trim()
-    if (!webhookSecret) {
-      return new Response(
-        JSON.stringify({ error: 'UNAUTHORIZED: Header x-erpposs-webhook-secret wajib disertakan.' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 

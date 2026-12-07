@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient'
 import { useAuth } from '../context/AuthContext'
 import { ROLES, hasPermission } from '../constants/roles'
 import { subscribeCarwashQueueRealtime } from '../hooks/domain/useCarwashQueue'
+import { getReceiptConfig, generateCarwashReadyWhatsAppMessage } from '../utils/receiptHelpers'
 import { 
   Car, 
   Clock, 
@@ -231,12 +232,15 @@ const CarwashQueue = () => {
 
   const handleSendWhatsAppNotification = (item) => {
     if (!item.noTelepon) return
-    let cleanPhone = item.noTelepon.replace(/\D/g, '')
-    if (cleanPhone.startsWith('0')) {
-      cleanPhone = '62' + cleanPhone.slice(1)
-    }
-    const message = `Halo Bpk/Ibu Pelanggan RelayPOS,\n\nPemberitahuan: Kendaraan Anda *${item.model} (${item.platNomor})* telah selesai kami bersihkan dan saat ini *SIAP DIAMBIL* di outlet RelayPOS.\n\nLayanan: ${item.paket}\nTerima kasih atas kepercayaannya!`
-    window.open(`https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer')
+    const cloudCfg = activeTenant?.receipt_config && typeof activeTenant.receipt_config === 'object' && Object.keys(activeTenant.receipt_config).length > 0
+      ? activeTenant.receipt_config
+      : getReceiptConfig(activeTenant?.id)
+    const { url } = generateCarwashReadyWhatsAppMessage(
+      item,
+      cloudCfg,
+      activeTenant?.nama || activeTenant?.name || ''
+    )
+    window.open(url, '_blank', 'noopener,noreferrer')
   }
 
   const calculateDuration = (tanggal, jam) => {

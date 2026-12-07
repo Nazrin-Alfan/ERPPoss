@@ -74,15 +74,20 @@ import {
 } from '../utils/financeHelpers'
 import OwnerWithdrawalModal from '../components/finance/OwnerWithdrawalModal'
 import BankMutationInboxTab from '../components/finance/BankMutationInboxTab'
+import { hasLicenseFeature } from '../utils/licenseHelpers'
+import FeatureUpgradeGate from '../components/common/FeatureUpgradeGate'
 
 const Finance = () => {
-  const { activeTenant, profile } = useAuth()
+  const { activeTenant, profile, tenantLicense } = useAuth()
   const currentRole = profile?.role || ROLES.KASIR
   const roleOverrides = activeTenant?.role_overrides || null
   const features = getTenantFeatures(activeTenant?.business_type)
+  const isSuperAdmin = currentRole === ROLES.SUPER_ADMIN || profile?.is_super_admin
   const canWithdrawOwnerPrive = isOwnerOrSuperAdmin(currentRole)
   const canManageBankIntegration = hasPermission(currentRole, 'CAN_MANAGE_BANK_INTEGRATION', roleOverrides)
   const canDeleteFinance = hasPermission(currentRole, 'CAN_DELETE_FINANCE', roleOverrides)
+  const canUseBankSync = hasLicenseFeature(tenantLicense, 'bank_email_sync', { isSuperAdmin, activeTenant })
+  const canUseAccountingEmkm = hasLicenseFeature(tenantLicense, 'accounting_emkm', { isSuperAdmin, activeTenant })
 
   // Navigation & Loading States
   const [activeTab, setActiveTab] = useState('cashflow') // 'cashflow' | 'carwash' | 'cafe' | 'expenses' | 'bank_inbox'
@@ -3434,13 +3439,17 @@ const Finance = () => {
 
       {/* TAB CONTENT 5: INBOX MUTASI BANK MANDIRI */}
       {activeTab === 'bank_inbox' && canManageBankIntegration && (
-        <BankMutationInboxTab
-          pockets={dynamicPosAccounts}
-          cashflowList={cashflowList}
-          expenseCategories={allKategoriOptions}
-          onPosted={fetchFinanceData}
-          onPendingCountChange={setPendingBankDraftsCount}
-        />
+        canUseBankSync ? (
+          <BankMutationInboxTab
+            pockets={dynamicPosAccounts}
+            cashflowList={cashflowList}
+            expenseCategories={allKategoriOptions}
+            onPosted={fetchFinanceData}
+            onPendingCountChange={setPendingBankDraftsCount}
+          />
+        ) : (
+          <FeatureUpgradeGate featureKey="bank_email_sync" compact />
+        )
       )}
 
       {/* MODAL 1: CATAT PENGELUARAN BARU */}
@@ -4141,15 +4150,30 @@ const Finance = () => {
 
       {/* MODAL PENARIKAN SALDO / PRIVE OWNER */}
       {canWithdrawOwnerPrive && (
-        <OwnerWithdrawalModal
-          isOpen={showWithdrawalModal}
-          onClose={() => setShowWithdrawalModal(false)}
-          onSuccess={() => {
-            setSuccess('Penarikan dana prive pemilik berhasil dicatat!')
-            fetchFinanceData()
-          }}
-          currentBalances={dynamicPosAccounts}
-        />
+        canUseAccountingEmkm ? (
+          <OwnerWithdrawalModal
+            isOpen={showWithdrawalModal}
+            onClose={() => setShowWithdrawalModal(false)}
+            onSuccess={() => {
+              setSuccess('Penarikan dana prive pemilik berhasil dicatat!')
+              fetchFinanceData()
+            }}
+            currentBalances={dynamicPosAccounts}
+          />
+        ) : showWithdrawalModal && (
+          <div className="fixed inset-0 bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50">
+            <div className="w-full max-w-md relative">
+              <button
+                type="button"
+                onClick={() => setShowWithdrawalModal(false)}
+                className="absolute top-3 right-3 text-xs text-muted hover:text-foreground px-2 py-1 rounded-lg bg-subsurface border border-border cursor-pointer"
+              >
+                Tutup
+              </button>
+              <FeatureUpgradeGate featureKey="accounting_emkm" compact />
+            </div>
+          </div>
+        )
       )}
 
       {/* MODAL 3: EDIT TRANSAKSI (UNIVERSAL) */}

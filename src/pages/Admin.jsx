@@ -73,6 +73,8 @@ import CustomSelect from '../components/common/CustomSelect'
 import { DEFAULT_CARWASH_PACKAGES } from '../utils/carwashHelpers'
 import { getReceiptConfig } from '../utils/receiptHelpers'
 import { calculateIngredientCost, calculateMenuHpp, calculateMarginSimulation } from '../utils/hppCalculator'
+import { hasLicenseFeature } from '../utils/licenseHelpers'
+import FeatureUpgradeGate from '../components/common/FeatureUpgradeGate'
 
 const Admin = () => {
   const navigate = useNavigate()
@@ -86,6 +88,11 @@ const Admin = () => {
   const canManageStoreSettings = hasPermission(currentRole, 'CAN_MANAGE_STORE_SETTINGS', roleOverrides)
   const canManageCatalog = hasPermission(currentRole, 'CAN_MANAGE_CATALOG', roleOverrides)
   const canManageApiKeys = hasPermission(currentRole, 'CAN_MANAGE_API_KEYS', roleOverrides)
+  const isSuperAdmin = currentRole === ROLES.SUPER_ADMIN || profile?.is_super_admin
+  const canUseApiGateway = hasLicenseFeature(tenantLicense, 'api_gateway', { isSuperAdmin, activeTenant })
+  const canUseCustomRoles = hasLicenseFeature(tenantLicense, 'custom_roles', { isSuperAdmin, activeTenant })
+  const canUseBankSync = hasLicenseFeature(tenantLicense, 'bank_email_sync', { isSuperAdmin, activeTenant })
+  const canUseBomHpp = hasLicenseFeature(tenantLicense, 'bom_hpp', { isSuperAdmin, activeTenant })
   const features = getTenantFeatures(activeTenant?.business_type)
   const fallbackDefaultTab =
     !canManageStoreSettings && !canManageCatalog && canManageApiKeys
@@ -3082,7 +3089,7 @@ const Admin = () => {
 
       {/* CONTENT TAB 9: Hak Akses Role & Override Kebijakan Outlet (Owner Only) */}
       {activeTab === 'role-access' && canManageStoreSettings && (
-        <RoleAccessManager />
+        canUseCustomRoles ? <RoleAccessManager /> : <FeatureUpgradeGate featureKey="custom_roles" compact />
       )}
 
       {/* CONTENT TAB 10: Status Lisensi & Langganan Software */}
@@ -3096,7 +3103,7 @@ const Admin = () => {
 
       {/* CONTENT TAB 11: API Key & Integrasi Eksternal (Owner & Admin Pusat Only) */}
       {activeTab === 'api-keys' && canManageApiKeys && (
-        <TenantApiKeyManager />
+        canUseApiGateway ? <TenantApiKeyManager /> : <FeatureUpgradeGate featureKey="api_gateway" compact />
       )}
 
       {/* MODAL MASTER KATEGORI CASHFLOW (KUNCI KATEGORI KE JENIS) */}
@@ -3521,13 +3528,17 @@ const Admin = () => {
                 </div>
 
                 {/* Kalkulator HPP & Simulasi Margin Menu */}
-                <MenuHppCalculator
-                  menuRecipe={menuRecipe}
-                  stokBahan={stokBahan}
-                  sellingPrice={parseFloat(menuForm.harga) || 0}
-                  onApplyPrice={(newPrice) => setMenuForm(prev => ({ ...prev, harga: newPrice }))}
-                  onHppSummaryChange={setMenuCalculatorHpp}
-                />
+                {canUseBomHpp ? (
+                  <MenuHppCalculator
+                    menuRecipe={menuRecipe}
+                    stokBahan={stokBahan}
+                    sellingPrice={parseFloat(menuForm.harga) || 0}
+                    onApplyPrice={(newPrice) => setMenuForm(prev => ({ ...prev, harga: newPrice }))}
+                    onHppSummaryChange={setMenuCalculatorHpp}
+                  />
+                ) : (
+                  <FeatureUpgradeGate featureKey="bom_hpp" compact />
+                )}
 
                 <div>
                   <label className="block text-xs font-semibold text-muted uppercase tracking-wider mb-1.5">
@@ -4008,13 +4019,28 @@ const Admin = () => {
         </div>
       )}
       {/* MODAL INTEGRASI EMAIL BANK MANDIRI */}
-      <BankEmailBindingModal
-        isOpen={showBankEmailModal}
-        onClose={() => setShowBankEmailModal(false)}
-        onSuccess={() => loadAdminData()}
-        pockets={posAccountList}
-        initialPocketId={selectedBankEmailPocketId}
-      />
+      {canUseBankSync ? (
+        <BankEmailBindingModal
+          isOpen={showBankEmailModal}
+          onClose={() => setShowBankEmailModal(false)}
+          onSuccess={() => loadAdminData()}
+          pockets={posAccountList}
+          initialPocketId={selectedBankEmailPocketId}
+        />
+      ) : showBankEmailModal && (
+        <div className="fixed inset-y-0 right-0 left-[var(--app-sidebar-offset,0px)] bg-[var(--overlay-backdrop)] flex items-center justify-center p-4 z-50">
+          <div className="w-full max-w-md relative">
+            <button
+              type="button"
+              onClick={() => setShowBankEmailModal(false)}
+              className="absolute top-3 right-3 text-xs text-muted hover:text-foreground px-2 py-1 rounded-lg bg-subsurface border border-border cursor-pointer"
+            >
+              Tutup
+            </button>
+            <FeatureUpgradeGate featureKey="bank_email_sync" compact />
+          </div>
+        </div>
+      )}
 
       {/* CUSTOM MODAL: Alert / Confirm */}
       {customAlert && (

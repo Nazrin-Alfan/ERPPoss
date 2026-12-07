@@ -3,7 +3,7 @@ import { supabase } from '../supabaseClient'
 import { api } from '../services/apiAdapter'
 import { DEFAULT_TENANT_ID, DEFAULT_BRANCH_ID } from '../constants/erpConfig'
 import { ROLES, sanitizeRoleOverrides } from '../constants/roles'
-import { evaluateLicenseStatus, resolveBillingPlan } from '../utils/licenseHelpers'
+import { evaluateLicenseStatus, resolveBillingPlan, hasLicenseFeature } from '../utils/licenseHelpers'
 import { DEFAULT_RECEIPT_CONFIG, getReceiptConfig, saveReceiptConfig } from '../utils/receiptHelpers'
 import { filterOwnerAccessibleTenants } from '../services/consolidationService'
 
@@ -342,6 +342,17 @@ export const AuthProvider = ({ children }) => {
     const upper = (newBusinessType || '').toUpperCase()
     if (!validTypes.includes(upper)) return false
 
+    if (
+      upper === 'HYBRID' &&
+      !hasLicenseFeature(tenantLicense, 'hybrid_mode', {
+        isSuperAdmin: userRole === ROLES.SUPER_ADMIN,
+        activeTenant
+      })
+    ) {
+      console.warn('Akses ditolak: Mode bisnis HYBRID membutuhkan paket PRO atau ENTERPRISE.')
+      return false
+    }
+
     try {
       const updated = { ...activeTenant, business_type: upper }
       await supabase.from('tenants').update({ business_type: upper }).eq('id', activeTenant.id)
@@ -359,7 +370,7 @@ export const AuthProvider = ({ children }) => {
       console.error('Gagal memperbarui tipe bisnis tenant:', err)
       return false
     }
-  }, [activeTenant, profile, user])
+  }, [activeTenant, profile, user, tenantLicense])
 
   const updateTenantRoleOverrides = useCallback(async (nextOverrides) => {
     if (!activeTenant?.id) {
@@ -417,7 +428,7 @@ export const AuthProvider = ({ children }) => {
       console.error('Gagal menyimpan pengaturan hak akses role:', err)
       return { success: false, error: err?.message || 'Gagal menyimpan pengaturan hak akses role.' }
     }
-  }, [activeTenant, profile, user])
+  }, [activeTenant, profile, user, tenantLicense])
 
   // Fungsi ganti tenant aktif (Hanya untuk Owner & Super Admin)
   const switchTenant = useCallback(async (tenantId) => {

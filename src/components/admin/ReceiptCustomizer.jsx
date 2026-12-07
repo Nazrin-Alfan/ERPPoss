@@ -31,6 +31,7 @@ import {
   DEFAULT_RECEIPT_CONFIG, 
   DEFAULT_WA_ORDER_TEMPLATE,
   DEFAULT_WA_PAYMENT_TEMPLATE,
+  DEFAULT_WA_CARWASH_READY_TEMPLATE,
   WA_TEMPLATE_VARIABLES,
   WA_TEMPLATE_PRESETS,
   PERMANENT_RELAYPOS_FOOTER,
@@ -38,6 +39,7 @@ import {
   saveReceiptConfig,
   formatRupiahReceipt,
   generateWhatsAppReceiptMessage,
+  generateCarwashReadyWhatsAppMessage,
   parseWhatsAppInlineFormatting
 } from '../../utils/receiptHelpers'
 import { 
@@ -145,11 +147,15 @@ export default function ReceiptCustomizer() {
     handleChange('orderDisclaimer', text)
   }
 
-  const activeWaField = waEditorMode === 'ORDER' ? 'waOrderTemplate' : 'waPaymentTemplate'
+  const activeWaField = waEditorMode === 'ORDER'
+    ? 'waOrderTemplate'
+    : (waEditorMode === 'READY' ? 'waCarwashReadyTemplate' : 'waPaymentTemplate')
   const activeWaTemplateValue =
     config[activeWaField] !== undefined
       ? config[activeWaField]
-      : (waEditorMode === 'ORDER' ? DEFAULT_WA_ORDER_TEMPLATE : DEFAULT_WA_PAYMENT_TEMPLATE)
+      : (waEditorMode === 'ORDER'
+          ? DEFAULT_WA_ORDER_TEMPLATE
+          : (waEditorMode === 'READY' ? DEFAULT_WA_CARWASH_READY_TEMPLATE : DEFAULT_WA_PAYMENT_TEMPLATE))
 
   const handleInsertWaVariable = (token) => {
     const el = waTextareaRef.current
@@ -173,14 +179,18 @@ export default function ReceiptCustomizer() {
   }
 
   const handleApplyWaPreset = (preset) => {
-    const tpl = waEditorMode === 'ORDER' ? preset.orderTemplate : preset.paymentTemplate
+    const tpl = waEditorMode === 'ORDER'
+      ? preset.orderTemplate
+      : (waEditorMode === 'READY' ? (preset.readyTemplate || DEFAULT_WA_CARWASH_READY_TEMPLATE) : preset.paymentTemplate)
     handleChange(activeWaField, tpl)
   }
 
   const handleResetActiveWaTemplate = () => {
     handleChange(
       activeWaField,
-      waEditorMode === 'ORDER' ? DEFAULT_WA_ORDER_TEMPLATE : DEFAULT_WA_PAYMENT_TEMPLATE
+      waEditorMode === 'ORDER'
+        ? DEFAULT_WA_ORDER_TEMPLATE
+        : (waEditorMode === 'READY' ? DEFAULT_WA_CARWASH_READY_TEMPLATE : DEFAULT_WA_PAYMENT_TEMPLATE)
     )
   }
 
@@ -244,7 +254,22 @@ export default function ReceiptCustomizer() {
     kembalian: sampleKembalian,
     footerText: PERMANENT_RELAYPOS_FOOTER
   }
-  const waPreviewInfo = generateWhatsAppReceiptMessage(sampleReceiptForWa, waTestPhone, config)
+  const waPreviewInfo = waEditorMode === 'READY'
+    ? generateCarwashReadyWhatsAppMessage(
+        {
+          noTelepon: waTestPhone,
+          model: 'Fortuner GR (Hitam)',
+          platNomor: 'B 1234 ABC',
+          paket: 'PAKET CUCI BESAR (SUV/MPV)',
+          strukId: 'ORD-B8F231A9',
+          tanggal: '20/09/2026',
+          kasir: 'KASIR UTAMA',
+          kehadiran: 'DITINGGAL'
+        },
+        config,
+        activeTenant?.nama || activeTenant?.name || ''
+      )
+    : generateWhatsAppReceiptMessage(sampleReceiptForWa, waTestPhone, config)
 
   const handleCopyWaPreview = () => {
     if (navigator?.clipboard) {
@@ -721,6 +746,20 @@ export default function ReceiptCustomizer() {
                   >
                     Template Bayar / Lunas
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setWaEditorMode('READY')
+                      setPreviewChannel('WHATSAPP')
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      waEditorMode === 'READY'
+                        ? 'bg-primary text-primary-foreground shadow-xs'
+                        : 'text-muted hover:text-foreground hover:bg-surface'
+                    }`}
+                  >
+                    Template Notif Mobil Selesai
+                  </button>
                 </div>
 
                 <button
@@ -754,7 +793,9 @@ export default function ReceiptCustomizer() {
                   <label className="text-xs font-bold text-foreground uppercase tracking-wider">
                     {waEditorMode === 'ORDER'
                       ? 'Isi Pesan WA: Bukti Order / Pending'
-                      : 'Isi Pesan WA: Bukti Pembayaran Lunas'}
+                      : (waEditorMode === 'READY'
+                          ? 'Isi Pesan WA: Notifikasi Mobil Selesai Dicuci'
+                          : 'Isi Pesan WA: Bukti Pembayaran Lunas')}
                   </label>
                   <span className="text-[10px] text-muted font-mono">
                     Format WA: *tebal* • _miring_

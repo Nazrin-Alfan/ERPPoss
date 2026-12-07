@@ -29,10 +29,16 @@ export function parseKeyValueFile(content) {
   return result
 }
 
+let warnedPlaintextKeyFile = false
+
 export function loadLocalMidtransConfig(rootDir, env = {}) {
   const keyFilePath = path.resolve(rootDir, KEY_FILE_NAME)
   let fileVars = {}
   if (fs.existsSync(keyFilePath)) {
+    if (!warnedPlaintextKeyFile && !process.env.VITEST) {
+      warnedPlaintextKeyFile = true
+      console.warn('[RelayPOS] Membaca kunci Midtrans dari MIDTRANS KEY.txt (plaintext). Pindahkan ke .env.local atau npm run vault lalu hapus file tersebut.')
+    }
     fileVars = parseKeyValueFile(fs.readFileSync(keyFilePath, 'utf-8'))
   }
 
@@ -143,7 +149,7 @@ async function fetchMidtransJson(url, init) {
 }
 
 const AUTH_401_MESSAGE =
-  'Midtrans Sandbox menolak Server Key (401 Unauthorized). Periksa kembali Server Key Sandbox di MIDTRANS KEY.txt atau Midtrans Dashboard (Settings → Access Keys).'
+  'Midtrans Sandbox menolak Server Key (401 Unauthorized). Periksa kembali Server Key Sandbox di .env.local / midtrans.vault atau Midtrans Dashboard (Settings → Access Keys).'
 
 export function createMidtransDevPlugin(rootDir, env = {}) {
   const devOrderPlans = new Map()
@@ -192,7 +198,7 @@ export function createMidtransDevPlugin(rootDir, env = {}) {
             error:
               cfg.reason === 'PRODUCTION_BLOCKED_IN_DEV'
                 ? 'Dev proxy hanya mengizinkan Midtrans Sandbox.'
-                : 'MIDTRANS_SERVER_KEY belum ditemukan di .env.local atau MIDTRANS KEY.txt.'
+                : 'MIDTRANS_SERVER_KEY belum ditemukan di .env.local atau midtrans.vault (jalankan npm run vault -- midtrans-setup).'
           })
           return
         }

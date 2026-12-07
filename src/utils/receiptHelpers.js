@@ -38,6 +38,13 @@ Status: *{status}*
 
 Semoga puas dengan layanan kami dan sampai jumpa kembali!`
 
+export const DEFAULT_WA_CARWASH_READY_TEMPLATE = `Halo Bpk/Ibu Pelanggan *{nama_toko}*,
+
+Pemberitahuan: Kendaraan Anda *{model} ({plat})* telah selesai kami bersihkan dan saat ini *SIAP DIAMBIL* di *{nama_toko}*.
+
+Layanan: {paket}
+Terima kasih atas kepercayaannya!`
+
 export const WA_TEMPLATE_VARIABLES = [
   { token: '{nama_toko}', label: 'Nama Toko', group: 'Toko' },
   { token: '{slogan}', label: 'Slogan', group: 'Toko' },
@@ -51,6 +58,7 @@ export const WA_TEMPLATE_VARIABLES = [
   { token: '{plat}', label: 'No. Polisi', group: 'Transaksi' },
   { token: '{model}', label: 'Model Mobil', group: 'Transaksi' },
   { token: '{kehadiran}', label: 'Kehadiran', group: 'Transaksi' },
+  { token: '{paket}', label: 'Paket Layanan', group: 'Transaksi' },
   { token: '{meja}', label: 'No. Meja / Tipe', group: 'Transaksi' },
   { token: '{rincian_item}', label: 'Daftar Item', group: 'Item & Bayar' },
   { token: '{diskon}', label: 'Potongan Diskon', group: 'Item & Bayar' },
@@ -67,7 +75,8 @@ export const WA_TEMPLATE_PRESETS = [
     id: 'default',
     label: 'Ramah & Jelas',
     orderTemplate: DEFAULT_WA_ORDER_TEMPLATE,
-    paymentTemplate: DEFAULT_WA_PAYMENT_TEMPLATE
+    paymentTemplate: DEFAULT_WA_PAYMENT_TEMPLATE,
+    readyTemplate: DEFAULT_WA_CARWASH_READY_TEMPLATE
   },
   {
     id: 'express',
@@ -81,7 +90,8 @@ Kami kabari segera saat selesai.`,
 {rincian_item}
 Total: *{total}* ({status})
 {rincian_pembayaran}
-Terima kasih!`
+Terima kasih!`,
+    readyTemplate: `*{nama_toko}*: Mobil *{model} ({plat})* (*{paket}*) sudah *SIAP DIAMBIL*. Terima kasih!`
   },
   {
     id: 'formal',
@@ -120,7 +130,16 @@ Kasir: {kasir}
 Status: *{status}*
 {rincian_pembayaran}
 
-Terima kasih atas kepercayaan Anda.`
+Terima kasih atas kepercayaan Anda.`,
+    readyTemplate: `*{nama_toko}*
+{alamat}
+Telp/WA: {telepon}
+
+*PEMBERITAHUAN KENDARAAN SIAP DIAMBIL*
+Unit: *{model} ({plat})*
+Layanan: {paket}
+
+Kendaraan Anda telah melewati pengecekan kualitas dan siap diambil di *{nama_toko}*. Terima kasih.`
   },
   {
     id: 'review',
@@ -137,7 +156,9 @@ Terima kasih Kak! Pembayaran *{no_order}* sebesar *{total}* sudah *{status}*.
 {rincian_item}
 {rincian_pembayaran}
 
-Puas dengan layanan kami? Follow {sosmed} atau balas pesan ini jika ada masukan ya Kak!`
+Puas dengan layanan kami? Follow {sosmed} atau balas pesan ini jika ada masukan ya Kak!`,
+    readyTemplate: `Halo Kak! Mobil *{model} ({plat})* sudah kinclong & *SIAP DIAMBIL* di *{nama_toko}* ({paket}).
+Puas dengan hasilnya? Follow {sosmed} atau beri masukan ya Kak!`
   }
 ]
 
@@ -160,6 +181,7 @@ export const DEFAULT_RECEIPT_CONFIG = {
   // Dedicated WhatsApp E-Receipt Freeform Templates (Terpisah dari Struk Printer Thermal)
   waOrderTemplate: DEFAULT_WA_ORDER_TEMPLATE,
   waPaymentTemplate: DEFAULT_WA_PAYMENT_TEMPLATE,
+  waCarwashReadyTemplate: DEFAULT_WA_CARWASH_READY_TEMPLATE,
   waGreeting: 'Halo Kak! Terima kasih sudah berkunjung ke {storeName}. Berikut e-struk digital transaksi Anda:',
   waOrderTitle: 'BUKTI PENERIMAAN KENDARAAN',
   waPaymentTitle: 'E-STRUK PEMBAYARAN LUNAS',
@@ -565,6 +587,56 @@ export const generateWhatsAppReceiptMessage = (receiptData, overridePhone = '', 
 
   const body = renderWhatsAppTemplate(activeTemplate, vars)
   // Watermark RelayPOS wajib selalu tersemat di paling bawah pesan WA
+  const msg = body
+    ? `${body}\n\n_${PERMANENT_RELAYPOS_FOOTER}_`
+    : `_${PERMANENT_RELAYPOS_FOOTER}_`
+
+  const encoded = encodeURIComponent(msg)
+  const url = targetPhone ? `https://wa.me/${targetPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`
+
+  return {
+    phone: targetPhone,
+    message: msg,
+    url
+  }
+}
+
+/**
+ * Generates configurable WhatsApp notification when a carwash vehicle is ready for pickup.
+ */
+export const generateCarwashReadyWhatsAppMessage = (item = {}, customConfig = null, tenantFallbackName = '') => {
+  const cfg = customConfig
+    ? { ...DEFAULT_RECEIPT_CONFIG, ...customConfig }
+    : getReceiptConfig()
+  const rawPhone = item.noTelepon || item.no_telepon || ''
+  const targetPhone = normalizeWhatsAppPhone(rawPhone)
+
+  const configuredName = String(cfg.storeName || '').trim()
+  const fallbackName = String(tenantFallbackName || '').trim()
+  const storeName = (!configuredName || configuredName === DEFAULT_RECEIPT_CONFIG.storeName) && fallbackName
+    ? fallbackName
+    : (configuredName || DEFAULT_RECEIPT_CONFIG.storeName)
+
+  const vars = {
+    nama_toko: storeName,
+    slogan: cfg.storeTagline || '',
+    alamat: cfg.storeAddress || '',
+    telepon: cfg.storePhone || '',
+    sosmed: cfg.storeSocial || '',
+    no_order: item.strukId || item.idTransaksi || item.id_struk || '-',
+    tanggal: item.tanggal || '-',
+    kasir: item.kasir || 'Staff',
+    plat: item.platNomor || item.plat || '-',
+    model: item.model || 'Mobil',
+    paket: item.paket || 'Cuci Standar',
+    kehadiran: item.kehadiran || ''
+  }
+
+  const activeTemplate = cfg.waCarwashReadyTemplate !== undefined
+    ? cfg.waCarwashReadyTemplate
+    : DEFAULT_WA_CARWASH_READY_TEMPLATE
+
+  const body = renderWhatsAppTemplate(activeTemplate, vars)
   const msg = body
     ? `${body}\n\n_${PERMANENT_RELAYPOS_FOOTER}_`
     : `_${PERMANENT_RELAYPOS_FOOTER}_`

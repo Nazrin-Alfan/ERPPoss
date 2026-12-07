@@ -73,6 +73,83 @@ export const SKEMA_B2_PLANS = [
   }
 ]
 
+export const TIER_FEATURE_MATRIX = {
+  starter: {
+    pos: true,
+    inventory: true,
+    hybrid_mode: false,
+    split_payment: false,
+    open_bill: false,
+    bom_hpp: false,
+    accounting_emkm: false,
+    crm: false,
+    multi_branch: false,
+    bank_email_sync: false,
+    ai_studio: false,
+    api_gateway: false,
+    custom_roles: false
+  },
+  pro: {
+    pos: true,
+    inventory: true,
+    hybrid_mode: true,
+    split_payment: true,
+    open_bill: true,
+    bom_hpp: true,
+    accounting_emkm: true,
+    crm: true,
+    multi_branch: false,
+    bank_email_sync: false,
+    ai_studio: false,
+    api_gateway: false,
+    custom_roles: false
+  },
+  trial: {
+    pos: true,
+    inventory: true,
+    hybrid_mode: true,
+    split_payment: true,
+    open_bill: true,
+    bom_hpp: true,
+    accounting_emkm: true,
+    crm: true,
+    multi_branch: false,
+    bank_email_sync: false,
+    ai_studio: false,
+    api_gateway: false,
+    custom_roles: false
+  },
+  enterprise: {
+    pos: true,
+    inventory: true,
+    hybrid_mode: true,
+    split_payment: true,
+    open_bill: true,
+    bom_hpp: true,
+    accounting_emkm: true,
+    crm: true,
+    multi_branch: true,
+    bank_email_sync: true,
+    ai_studio: true,
+    api_gateway: true,
+    custom_roles: true
+  }
+}
+
+export const FEATURE_REQUIRED_TIER = {
+  hybrid_mode: { tier: 'pro', label: 'Mode Bisnis Hybrid (Cafe + Carwash)' },
+  split_payment: { tier: 'pro', label: 'Pembayaran Terpisah (Split Payment)' },
+  open_bill: { tier: 'pro', label: 'Tagihan Pending / Open Bill' },
+  bom_hpp: { tier: 'pro', label: 'Resep BOM & Kalkulator HPP' },
+  accounting_emkm: { tier: 'pro', label: 'Laporan Akuntansi SAK EMKM & Prive' },
+  crm: { tier: 'pro', label: 'CRM Pelanggan & Program Loyalitas' },
+  multi_branch: { tier: 'enterprise', label: 'Konsolidasi Multi-Cabang & Co-Owner' },
+  bank_email_sync: { tier: 'enterprise', label: 'Inbox Mutasi Email Bank Mandiri' },
+  ai_studio: { tier: 'enterprise', label: 'AI Data & Prompt Studio' },
+  api_gateway: { tier: 'enterprise', label: 'Tenant API Key & MCP Gateway' },
+  custom_roles: { tier: 'enterprise', label: 'Kustomisasi Izin Peran (Role Overrides)' }
+}
+
 const TIER_ALIAS_MAP = {
   starter: 'starter',
   basic: 'starter',
@@ -80,6 +157,10 @@ const TIER_ALIAS_MAP = {
   starter_annual: 'starter',
   pro: 'pro',
   pro_annual: 'pro',
+  trial: 'trial',
+  trial_14d: 'trial',
+  trial_30d: 'trial',
+  demo_trial: 'trial',
   enterprise: 'enterprise',
   enterprise_annual: 'enterprise',
   enterprise_founder: 'enterprise',
@@ -87,7 +168,28 @@ const TIER_ALIAS_MAP = {
 }
 
 export function normalizeTierCode(rawTier) {
-  return TIER_ALIAS_MAP[String(rawTier || '').trim().toLowerCase()] || 'pro'
+  const mapped = TIER_ALIAS_MAP[String(rawTier || '').trim().toLowerCase()]
+  return mapped === 'trial' ? 'pro' : (mapped || 'pro')
+}
+
+export function resolveLicenseFeatures(tenantLicense, activeTenant = null) {
+  const rawCode = String(
+    tenantLicense?.plan || tenantLicense?.tier || activeTenant?.plan || ''
+  ).trim().toLowerCase()
+  const mapped = TIER_ALIAS_MAP[rawCode] || 'pro'
+  const base = TIER_FEATURE_MATRIX[mapped] || TIER_FEATURE_MATRIX.pro
+  const explicit = tenantLicense?.features && typeof tenantLicense.features === 'object'
+    ? tenantLicense.features
+    : {}
+  return { ...base, ...explicit }
+}
+
+export function hasLicenseFeature(tenantLicense, featureKey, { isSuperAdmin = false, activeTenant = null } = {}) {
+  if (isSuperAdmin || !featureKey) return true
+  // Fail-open di UI hanya jika komponen/test tidak merender konteks lisensi sama sekali (DB tetap fail-closed)
+  if (tenantLicense == null && !activeTenant?.plan) return true
+  const resolved = resolveLicenseFeatures(tenantLicense, activeTenant)
+  return Boolean(resolved[featureKey])
 }
 
 export function resolveBillingPlan(rawTier = 'pro', rawCycle = 'ANNUAL') {

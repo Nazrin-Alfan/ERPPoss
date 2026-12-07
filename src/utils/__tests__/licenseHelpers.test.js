@@ -3,7 +3,9 @@ import {
   evaluateLicenseStatus,
   buildWhatsAppRenewalLink,
   LICENSE_TIERS,
-  GRACE_PERIOD_DAYS
+  GRACE_PERIOD_DAYS,
+  resolveLicenseFeatures,
+  hasLicenseFeature
 } from '../licenseHelpers.js'
 
 describe('licenseHelpers', () => {
@@ -99,5 +101,31 @@ describe('licenseHelpers', () => {
     expect(result.isExpired).toBe(true)
     expect(result.isTrial).toBe(true)
     expect(result.message).toContain('Masa uji coba beta gratis telah berakhir')
+  })
+
+  it('TC_08: should resolve Skema B2 feature matrix accurately per tier', () => {
+    const starter = resolveLicenseFeatures({ plan: 'starter' })
+    expect(starter.pos).toBe(true)
+    expect(starter.hybrid_mode).toBe(false)
+    expect(starter.split_payment).toBe(false)
+    expect(starter.crm).toBe(false)
+    expect(starter.api_gateway).toBe(false)
+
+    const trial = resolveLicenseFeatures({ plan: 'trial', tier: 'TRIAL_30D' })
+    expect(trial.hybrid_mode).toBe(true)
+    expect(trial.crm).toBe(true)
+    expect(trial.multi_branch).toBe(false)
+
+    const enterprise = resolveLicenseFeatures({ plan: 'enterprise' })
+    expect(enterprise.multi_branch).toBe(true)
+    expect(enterprise.api_gateway).toBe(true)
+    expect(enterprise.custom_roles).toBe(true)
+  })
+
+  it('TC_09: should enforce feature access with Super Admin bypass and fail-open mock compatibility', () => {
+    const starterLic = { plan: 'starter' }
+    expect(hasLicenseFeature(starterLic, 'accounting_emkm')).toBe(false)
+    expect(hasLicenseFeature(starterLic, 'accounting_emkm', { isSuperAdmin: true })).toBe(true)
+    expect(hasLicenseFeature(null, 'api_gateway')).toBe(true)
   })
 })

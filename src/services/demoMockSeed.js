@@ -7,6 +7,7 @@
 
 import { DEFAULT_TENANT_ID, DEFAULT_BRANCH_ID } from '../constants/erpConfig.js'
 import { DEFAULT_CARWASH_PACKAGES } from '../utils/carwashHelpers.js'
+import { TIER_FEATURE_MATRIX } from '../utils/licenseHelpers.js'
 
 export const DEMO_MOCK_SEED_VERSION = 'v5_rebrand_preview_1'
 
@@ -140,6 +141,7 @@ export function applyDevMockSeedData(data, now = new Date()) {
       expires_at: nextYearIso,
       max_branches: 2,
       max_devices: 5,
+      features: { ...TIER_FEATURE_MATRIX.pro },
       created_at: now.toISOString(),
     },
     {
@@ -153,6 +155,7 @@ export function applyDevMockSeedData(data, now = new Date()) {
       expires_at: nextYearIso,
       max_branches: 2,
       max_devices: 5,
+      features: { ...TIER_FEATURE_MATRIX.trial },
       created_at: now.toISOString(),
     },
   ].forEach((lic) => {

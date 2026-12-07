@@ -212,10 +212,10 @@ export function hasAnyPermission(role, permissionKeys = [], roleOverrides = null
   return permissionKeys.some((key) => hasPermission(role, key, roleOverrides))
 }
 
-export function getRoleLandingRoute(role, { tenantCount = 1, hasQueue = true, roleOverrides = null, enableFounderConsole = true } = {}) {
+export function getRoleLandingRoute(role, { tenantCount = 1, hasQueue = true, roleOverrides = null, enableFounderConsole = true, canViewConsolidation = true } = {}) {
   if (role === ROLES.SUPER_ADMIN) return enableFounderConsole ? '/founder' : '/superadmin'
   if (role === ROLES.OWNER) {
-    return tenantCount > 1 ? '/konsolidasi' : '/dashboard'
+    return tenantCount > 1 && canViewConsolidation ? '/konsolidasi' : '/dashboard'
   }
   if (role === ROLES.ADMIN_PUSAT) return '/finance'
   if (role === ROLES.STAFF_KANTOR) {

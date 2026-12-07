@@ -36,6 +36,7 @@ import {
 
 import { getTenantFeatures } from '../utils/businessCapabilities'
 import { ROLES, getRoleDisplayLabel, hasAnyPermission, hasPermission } from '../constants/roles'
+import { FEATURE_REQUIRED_TIER, hasLicenseFeature } from '../utils/licenseHelpers'
 import ChangePasswordModal from './auth/ChangePasswordModal'
 import FeedbackModal from './common/FeedbackModal'
 
@@ -69,7 +70,12 @@ const MOBILE_BOTTOM_LABELS = {
 
 const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
   const location = useLocation()
-  const { profile, activeTenant, logout, licenseStatus } = useAuth()
+  const { profile, activeTenant, logout, licenseStatus, tenantLicense } = useAuth()
+  const isSuperAdmin = profile?.role === ROLES.SUPER_ADMIN || profile?.is_super_admin
+  const isLicenseLocked = (featureKey) =>
+    Boolean(featureKey) && !hasLicenseFeature(tenantLicense, featureKey, { isSuperAdmin, activeTenant })
+  const getTierBadgeLabel = (featureKey) =>
+    FEATURE_REQUIRED_TIER[featureKey]?.tier === 'enterprise' ? 'ENT' : 'PRO'
   const themeCtx = useAppTheme() || {}
   const resolvedMode = themeCtx.resolvedMode || 'dark'
   const toggleSurfaceMode = themeCtx.toggleSurfaceMode || (() => {})
@@ -206,7 +212,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           name: 'AI Data Studio',
           path: '/ai-studio',
           icon: Terminal,
-          requiredPermission: 'CAN_VIEW_EXECUTIVE_DASHBOARD'
+          requiredPermission: 'CAN_VIEW_EXECUTIVE_DASHBOARD',
+          licenseFeature: 'ai_studio'
         }
       ]
     },
@@ -231,7 +238,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           path: '/crm',
           icon: UserCheck,
           requiredPermission: 'CAN_ACCESS_CRM',
-          requiresFeature: 'hasCRM'
+          requiresFeature: 'hasCRM',
+          licenseFeature: 'crm'
         }
       ]
     },
@@ -248,7 +256,8 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
           name: 'Laporan Akuntansi',
           path: '/reports',
           icon: FileText,
-          requiredPermission: 'CAN_VIEW_REPORTS'
+          requiredPermission: 'CAN_VIEW_REPORTS',
+          licenseFeature: 'accounting_emkm'
         }
       ]
     },
@@ -636,8 +645,11 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                       <Building2 size={14} strokeWidth={1.75} />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[11px] font-semibold text-foreground group-hover:text-primary transition-colors truncate">
-                        Portal Holding HQ
+                      <p className="text-[11px] font-semibold text-foreground group-hover:text-primary transition-colors truncate flex items-center gap-1.5">
+                        <span>Portal Holding HQ</span>
+                        {isLicenseLocked('multi_branch') && (
+                          <span className="text-[8px] px-1.5 py-0.5 rounded bg-primary-soft text-primary-soft-foreground font-bold uppercase">ENT</span>
+                        )}
                       </p>
                       <p className="text-[9px] text-muted font-medium uppercase tracking-wider">
                         Konsolidasi Multi-Outlet
@@ -803,7 +815,11 @@ const Sidebar = ({ isCollapsed, setIsCollapsed }) => {
                               <Icon size={18} strokeWidth={1.75} className="shrink-0" />
                               <span className="truncate">{item.name}</span>
                             </span>
-                            {isActive && (
+                            {isLicenseLocked(item.licenseFeature) ? (
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-primary-soft text-primary-soft-foreground border border-primary/25 font-bold shrink-0">
+                                {getTierBadgeLabel(item.licenseFeature)}
+                              </span>
+                            ) : isActive && (
                               <span className="inline-flex items-center gap-1 shrink-0">
                                 <span className="w-2.5 h-1 rounded-full bg-primary-foreground/85" />
                                 <span className="w-1 h-1 rounded-full bg-primary-foreground/85" />

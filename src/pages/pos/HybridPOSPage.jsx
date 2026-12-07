@@ -81,6 +81,7 @@ import {
   calculateCarwashPriceAndCommission
 } from '../../utils/carwashHelpers'
 import { getTenantFeatures } from '../../utils/businessCapabilities'
+import { hasLicenseFeature } from '../../utils/licenseHelpers'
 
 import {
   generateUUID,
@@ -198,7 +199,10 @@ const getMenuTheme = (menuName) => {
 }
 
 const CafePOS = ({ forcedBusinessType = null } = {}) => {
-  const { user, profile, activeTenant } = useAuth()
+  const { user, profile, activeTenant, tenantLicense } = useAuth()
+  const isSuperAdmin = profile?.role === ROLES.SUPER_ADMIN || profile?.is_super_admin
+  const canUseSplitPayment = hasLicenseFeature(tenantLicense, 'split_payment', { isSuperAdmin, activeTenant })
+  const canUseOpenBill = hasLicenseFeature(tenantLicense, 'open_bill', { isSuperAdmin, activeTenant })
   const { isDark } = useTheme()
   const effectiveTenantId = activeTenant?.id || profile?.tenant_id || DEFAULT_TENANT_ID
   const currentPosRole = profile?.role || user?.role || ROLES.KASIR
@@ -238,6 +242,10 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
   const [paymentStatus, setPaymentStatus] = useState('Pending') // 'Pending' (default) or 'Selesai' (lunas)
 
   const handlePaymentStatusChange = (nextStatus) => {
+    if (nextStatus === 'Pending' && !canUseOpenBill) {
+      setError('Tagihan Pending / Open Bill hanya tersedia mulai paket PRO.')
+      return
+    }
     setPaymentStatus(nextStatus)
     if (nextStatus === 'Pending') {
       setSelectedPayment('')
@@ -248,6 +256,15 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
       setSelectedPayment(paymentMethods[0]?.nama || 'CASH')
     }
   }
+
+  useEffect(() => {
+    if (!canUseOpenBill && paymentStatus === 'Pending') {
+      setPaymentStatus('Selesai')
+      if (!selectedPayment) {
+        setSelectedPayment(paymentMethods[0]?.nama || 'CASH')
+      }
+    }
+  }, [canUseOpenBill, paymentStatus, selectedPayment, paymentMethods])
 
   // Modal Hari Ini (Starting Capital)
   const [showModalModal, setShowModalModal] = useState(false)
@@ -4190,11 +4207,14 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                <CustomSelect
                  value={selectedPayment}
                  placeholder={paymentStatus === 'Pending' ? 'Belum dipilih' : 'Pilih metode...'}
-                 onChange={(val) => setSelectedPayment(val)}
+                 onChange={(val) => {
+                   if (val === 'SPLIT' && !canUseSplitPayment) return
+                   setSelectedPayment(val)
+                 }}
                  options={[
                    ...(paymentStatus === 'Pending' ? [{ value: '', label: 'Belum dipilih' }] : []),
                    ...paymentMethods.map(p => ({ value: p.nama, label: p.nama })),
-                   { value: 'SPLIT', label: 'SPLIT (Cash + QRIS)' }
+                   { value: 'SPLIT', label: canUseSplitPayment ? 'SPLIT (Cash + QRIS)' : 'SPLIT (Paket PRO)', disabled: !canUseSplitPayment, badge: !canUseSplitPayment ? 'PRO' : undefined }
                  ]}
                  size="xs"
                  variant="blue"
@@ -4207,7 +4227,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                  value={paymentStatus}
                  onChange={handlePaymentStatusChange}
                  options={[
-                   { value: 'Pending', label: 'Pending (Bon)' },
+                   { value: 'Pending', label: canUseOpenBill ? 'Pending (Bon)' : 'Pending (Paket PRO)', disabled: !canUseOpenBill, badge: !canUseOpenBill ? 'PRO' : undefined },
                    { value: 'Selesai', label: 'Selesai (Lunas)' }
                  ]}
                  size="xs"
@@ -4681,11 +4701,14 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                   <CustomSelect
                     value={selectedPayment}
                     placeholder={paymentStatus === 'Pending' ? 'Belum dipilih' : 'Pilih metode...'}
-                    onChange={(val) => setSelectedPayment(val)}
+                    onChange={(val) => {
+                      if (val === 'SPLIT' && !canUseSplitPayment) return
+                      setSelectedPayment(val)
+                    }}
                     options={[
                       ...(paymentStatus === 'Pending' ? [{ value: '', label: '— Belum dipilih —' }] : []),
                       ...paymentMethods.map(p => ({ value: p.nama, label: p.nama })),
-                      { value: 'SPLIT', label: 'SPLIT (Cash + QRIS)' }
+                      { value: 'SPLIT', label: canUseSplitPayment ? 'SPLIT (Cash + QRIS)' : 'SPLIT (Paket PRO)', disabled: !canUseSplitPayment, badge: !canUseSplitPayment ? 'PRO' : undefined }
                     ]}
                     size="xs"
                     variant="blue"
@@ -4698,7 +4721,7 @@ const CafePOS = ({ forcedBusinessType = null } = {}) => {
                     value={paymentStatus}
                     onChange={handlePaymentStatusChange}
                     options={[
-                      { value: 'Pending', label: 'Pending (Bon)' },
+                      { value: 'Pending', label: canUseOpenBill ? 'Pending (Bon)' : 'Pending (Paket PRO)', disabled: !canUseOpenBill, badge: !canUseOpenBill ? 'PRO' : undefined },
                       { value: 'Selesai', label: 'Selesai (Lunas)' }
                     ]}
                     size="xs"
